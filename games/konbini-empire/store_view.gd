@@ -1294,6 +1294,7 @@ var rails: Array = []  # [pts, offset, segment]: the city's bridge and quay rail
 var rail_node: MeshInstance3D  # those railings, rebuilt without the pieces that would stand on the set's street
 var rail_sig := Rect2(1, 1, -1, -1)
 var lm_trees: Array = []  # [world position, scale, outdoor frame]: trees planted by landmark models
+var lm_snow: Array = []  # the snow on landmark planters, shown on a cold snap
 var lot_feet: Array = []  # their world footprints (your shop's and the rival's), where the city gives way
 var hover_lot := -1
 var lot_tags := {}  # city mode: each offered lot's pin pill on screen, by lot, so a click on it picks the lot
@@ -4428,6 +4429,7 @@ func build_buildings() -> void:
 	# landmarks with a traced model join the city's boxes and roofs on their square, one record each, so they cast
 	# shadows, light up and clear for the street set like any building, but go whole
 	lm_trees.clear()
+	lm_snow.clear()
 	var lm_kit := mat(Color.WHITE)
 	lm_kit.vertex_color_use_as_albedo = true
 	lm_kit.vertex_color_is_srgb = true
@@ -4474,8 +4476,8 @@ func build_buildings() -> void:
 					var y0: float = q[5] * k
 					var rim := y0 + 0.45
 					if kit.is_empty():
-						kit = [surface(lm_kit), surface(lm_leaf)]
-					planter_into(kit[0], kit[1], Vector3(L.pos.x + lo.x, y0, L.pos.y + lo.y), Vector3(L.pos.x + lo.x + sz.x, rim, L.pos.y + lo.y + sz.y), lm_r, false)
+						kit = [surface(lm_kit), surface(lm_leaf), surface(lm_kit)]
+					planter_into(kit[0], kit[1], Vector3(L.pos.x + lo.x, y0, L.pos.y + lo.y), Vector3(L.pos.x + lo.x + sz.x, rim, L.pos.y + lo.y + sz.y), lm_r, false, kit[2])
 					rec.box.append(boxes.size())
 					boxes.append([Vector3(sz.x, rim - y0, sz.y), Vector3(at_.x, (y0 + rim) / 2, at_.y), Color("b3ad9f", (q[9] + 0.5) / 8.0), -1.0, 0.0])
 					continue
@@ -4523,7 +4525,11 @@ func build_buildings() -> void:
 		if not grounds.is_empty():
 			rec.shapes = rec.get("shapes", []) + [commit(grounds.values(), city)]
 		if not kit.is_empty():
-			rec.shapes = rec.get("shapes", []) + [commit(kit, city)]
+			var hedges: MeshInstance3D = commit(kit.slice(0, 2), city)
+			var sn: MeshInstance3D = commit([kit[2]], hedges)
+			sn.visible = false
+			lm_snow.append(sn)
+			rec.shapes = rec.get("shapes", []) + [hedges]
 		brecs.append(rec)
 	var bm := BoxMesh.new()
 	box_mm = multimesh(bm, boxes.size(), true, true)
@@ -7603,21 +7609,27 @@ func car_park_kit() -> void:
 	fm.vertex_color_use_as_albedo = true
 	fm.vertex_color_is_srgb = true
 	var fol := surface(fm)
-	planter_into(st, fol, Vector3(-3.2, -0.04, -16.8), Vector3(2.0, 0.26, -16.3), r)
-	planter_into(st, fol, Vector3(2.86, -0.04, -15.58), Vector3(3.5, 0.3, -14.94), r)
+	var sn := surface(kit)
+	planter_into(st, fol, Vector3(-3.2, -0.04, -16.8), Vector3(2.0, 0.26, -16.3), r, true, sn)
+	planter_into(st, fol, Vector3(2.86, -0.04, -15.58), Vector3(3.5, 0.3, -14.94), r, true, sn)
 	commit([st, fol], set_node)
+	commit([sn], snow_cover)
 	blob(set_node, Vector2(3.18, -15.26), 0.42)
 	cast(set_node, Vector2(3.18, -15.26), 0.0, 0.62, 0.62, true)
 
 
 ## A coped concrete trough from p0 to p1 (its rim at p1.y), grimed at its foot, holding a clipped hedge along x;
-## without its body, only the coping, soil and hedge, for a trough drawn as a building box.
-func planter_into(st: SurfaceTool, fol: SurfaceTool, p0: Vector3, p1: Vector3, r: RandomNumberGenerator, body := true) -> void:
+## without its body, only the coping, soil and hedge, for a trough drawn as a building box. Into `snow`, what a cold
+## snap lays on it: a line along the coping and a cap mounded on each lump, its lip hanging down the face here and there.
+func planter_into(st: SurfaceTool, fol: SurfaceTool, p0: Vector3, p1: Vector3, r: RandomNumberGenerator, body := true, snow: SurfaceTool = null) -> void:
 	if body:
 		box_into(st, p0, p1, Color("b3ad9f"))
 		box_into(st, p0 - Vector3(0.01, 0, 0.01), Vector3(p1.x + 0.01, p0.y + 0.07, p1.z + 0.01), Color("8c877c"))  # grime at its foot
 	box_into(st, Vector3(p0.x - 0.04, p1.y, p0.z - 0.04), Vector3(p1.x + 0.04, p1.y + 0.05, p1.z + 0.04), Color("d6d0c3"))
 	box_into(st, Vector3(p0.x + 0.06, p1.y + 0.05, p0.z + 0.06), Vector3(p1.x - 0.06, p1.y + 0.055, p1.z - 0.06), Color("5a4636"))
+	var white := Color("f4f7fc")
+	if snow:
+		box_into(snow, Vector3(p0.x - 0.03, p1.y + 0.05, p0.z - 0.03), Vector3(p1.x + 0.03, p1.y + 0.07, p1.z + 0.03), white)
 	var y := p1.y - 0.26  # the hedge's heights over the long trough's rim
 	var leaf := Color("5f9e50")  # the leaf texture averages about 0.8, so this lands on the old 4f8a43
 	box_into(fol, Vector3(p0.x + 0.08, y + 0.31, p0.z + 0.08), Vector3(p1.x - 0.08, y + 0.42, p1.z - 0.08), leaf.darkened(0.22), 3.0)
@@ -7633,6 +7645,16 @@ func planter_into(st: SurfaceTool, fol: SurfaceTool, p0: Vector3, p1: Vector3, r
 		box_into(fol, Vector3(x, y + 0.44, z0), Vector3(x1, top - 0.03, z1), g, 3.0)
 		box_into(fol, Vector3(x + ix * 0.5, top - 0.03, z0 + 0.025), Vector3(x1 - ix * 0.5, top, z1 - 0.025), g.lightened(0.08), 3.0)
 		box_into(fol, Vector3(x + ix, top, z0 + 0.06), Vector3(x1 - ix, top + 0.025, z1 - 0.06), g.lightened(0.2), 3.0)
+		if snow:
+			var h := fposmod(x * 7.3 + p0.z * 3.1, 1.0)  # fixed per lump, so the hedge's own draw keeps its shape
+			var sw := white.darkened(h * 0.05)
+			var sx0 := x + 0.02 + (x1 - x) * 0.12 * h
+			var sx1 := x1 - 0.02 - (x1 - x) * 0.12 * (1.0 - h)
+			box_into(snow, Vector3(sx0, top + 0.01, z0 + 0.025), Vector3(sx1, top + 0.04, z1 - 0.025), sw)
+			box_into(snow, Vector3(sx0 + ix, top + 0.04, z0 + 0.06), Vector3(sx1 - ix, top + 0.058, z1 - 0.06), sw.lightened(0.5))
+			if h < 0.6:  # its lip slumping over the street face
+				var dx := lerpf(sx0, sx1 - 0.1, fposmod(h * 13.0, 1.0))
+				box_into(snow, Vector3(dx, top - 0.035, z1 - 0.03), Vector3(dx + 0.1, top + 0.03, z1 - 0.012), sw)
 		if r.randf() < 0.45:  # an azalea in flower poking through the clipped face
 			var fx := r.randf_range(x + 0.04, x1 - 0.1)
 			var fy := r.randf_range(y + 0.36, top - 0.06)
@@ -11112,6 +11134,8 @@ func _process(delta: float) -> void:
 			foot_mat.set_shader_parameter("lamp_count", lit.size())
 		var cold: bool = mode == "store" and not branch.is_empty() and branch.event != null and branch.event.id == "coldSnap"
 		building_mat.set_shader_parameter("snow", 1.0 if cold else 0.0)
+		for sn in lm_snow:
+			sn.visible = cold
 		if fit_pins > 0 and mode == "city" and not hud_keep.is_empty():
 			fit_pins -= 1
 			clear_hud()
