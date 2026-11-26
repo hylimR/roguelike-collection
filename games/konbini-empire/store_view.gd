@@ -9981,15 +9981,48 @@ func build_shop(parent: Node3D, zl: float) -> void:
 		block(parent, Vector3(0.08, 2.05, 0.1), Vector3(x, 1.12, front + 0.05), Color("5e6670"))
 		x += (w - 1.0) / maxf(1.0, roundf((w - 1.0) / 2.0))
 	block(parent, Vector3(w - 1.0, 0.1, 0.1), Vector3(cx, 0.05, front + 0.05), Color("5e6670"))
-	for k in 2:  # the stripes run round the corner like the cutaway's side wall
+	for k in 2:  # the stripes run round the corner like the cutaway's side wall, a lightbox band lit after dark
 		var y := 2.62 - k * 0.2
-		block(parent, Vector3(w + 0.04, 0.18, 0.06), Vector3(cx, y, front + 0.03), LAYOUT.stripe[k])
-		block(parent, Vector3(0.06, 0.18, 9.34), Vector3(o.x + 6.63, y, o.y), LAYOUT.stripe[k])
+		light_up(block(parent, Vector3(w + 0.04, 0.18, 0.06), Vector3(cx, y, front + 0.03), LAYOUT.stripe[k]), 0.9)
+		light_up(block(parent, Vector3(0.06, 0.18, 9.34), Vector3(o.x + 6.63, y, o.y), LAYOUT.stripe[k]), 0.9)
+	for g in [[Vector2(w + 2.4, 1.6), Vector3(cx, 2.52, front + 0.12), 0.0], [Vector2(11.7, 1.6), Vector3(o.x + 6.72, 2.52, o.y), PI / 2]]:
+		var gm := sign_glow_mat.duplicate()
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+		gm.albedo_texture = fascia_glow_tex
+		gm.albedo_color = Color(0, 0, 0, 0)
+		fascia_glows.append([weakref(gm), Color(1.0, 0.95, 0.86)])
+		var glow := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = g[0]
+		glow.mesh = q
+		glow.material_override = gm
+		glow.position = g[1]
+		glow.rotation.y = g[2]
+		parent.add_child(glow)
 	block(parent, Vector3(w - 0.4, 0.05, 8.9), Vector3(cx, 3.12, o.y), Color(Sim.City.FLAT_ROOFS[0]))  # a green coating
-	for e in [[Vector3(w, 0.3, 0.2), Vector3(cx, 3.25, front - 0.1)], [Vector3(w, 0.3, 0.2), Vector3(cx, 3.25, o.y - 4.55)],
-			[Vector3(0.2, 0.3, 9.3), Vector3(o.x + zl + 0.1, 3.25, o.y)], [Vector3(0.2, 0.3, 9.3), Vector3(o.x + 6.5, 3.25, o.y)]]:
-		block(parent, e[0], e[1], Color("e6e2d8"))
-	block(parent, Vector3(1.05, 0.6, 0.85), Vector3(cx - w / 4, 3.45, o.y - 2.4), Color("dcddd8"))
+	# the parapet under a pale coping that overhangs it both ways, and the air-conditioning units along the back on
+	# their plinths, piped into one trunk that drops over the back wall
+	var km := mat(Color.WHITE)
+	km.vertex_color_use_as_albedo = true
+	km.vertex_color_is_srgb = true
+	var kit := surface(km)
+	var faces := surface(condenser())
+	var x0 := o.x + zl
+	var x1 := o.x + 6.6
+	var z0 := o.y - 4.65
+	for pr in [[x0, front - 0.2, x1, front], [x0, z0, x1, z0 + 0.2], [x0, z0, x0 + 0.2, front], [x1 - 0.2, z0, x1, front]]:
+		box_into(kit, Vector3(pr[0], 3.1, pr[1]), Vector3(pr[2], 3.4, pr[3]), Color("e6e2d8"))
+		box_into(kit, Vector3(pr[0] - 0.03, 3.4, pr[1] - 0.03), Vector3(pr[2] + 0.03, 3.46, pr[3] + 0.03), Color("f6f3ec"))
+	var units := clampi(floori((w - 2.0) / 1.6), 2, 4)
+	for k in units:
+		var ac := Vector3(x1 - 1.2 - k * 1.6, 3.145, z0 + 1.15)
+		box_into(kit, ac + Vector3(-0.625, 0, -0.525), ac + Vector3(0.625, 0.1, 0.525), Color("8e8d88"))
+		condenser_into(kit, faces, ac + Vector3(0, 0.1, 0), Vector3(1.05, 0.6, 0.85))
+		box_into(kit, ac + Vector3(0.25, 0.05, -0.425), ac + Vector3(0.35, 0.15, -0.8), Color("c9c6bd"))
+	box_into(kit, Vector3(x1 - 1.2 - (units - 1) * 1.6 + 0.25, 3.195, z0 + 0.25), Vector3(x1 - 0.3, 3.315, z0 + 0.37), Color("c9c6bd"))
+	box_into(kit, Vector3(x1 - 0.42, 0.3, z0 - 0.14), Vector3(x1 - 0.3, 3.5, z0 - 0.02), Color("c9c6bd"))
+	box_into(kit, Vector3(x1 - 0.42, 3.38, z0 - 0.14), Vector3(x1 - 0.3, 3.5, z0 + 0.37), Color("c9c6bd"))
+	commit([kit, faces], parent)
 	spill(parent, cx, w + 1.6, front)
 	pole_sign(parent)
 
