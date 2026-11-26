@@ -4428,6 +4428,14 @@ func build_buildings() -> void:
 	# landmarks with a traced model join the city's boxes and roofs on their square, one record each, so they cast
 	# shadows, light up and clear for the street set like any building, but go whole
 	lm_trees.clear()
+	var lm_kit := mat(Color.WHITE)
+	lm_kit.vertex_color_use_as_albedo = true
+	lm_kit.vertex_color_is_srgb = true
+	var lm_leaf := mat(Color.WHITE, leaf_tex())
+	lm_leaf.vertex_color_use_as_albedo = true
+	lm_leaf.vertex_color_is_srgb = true
+	var lm_r := RandomNumberGenerator.new()
+	lm_r.seed = 47
 	for L in C.landmarks:
 		var key := "%s:%d" % C.districts[L.d].lm
 		if not Models.MODELS.has(key):
@@ -4436,6 +4444,7 @@ func build_buildings() -> void:
 		var rec := {"foot": Rect2(L.pos - Vector2.ONE * L.size / 2, Vector2.ONE * L.size), "h": 0.0, "box": [], "roof": [], "hidden": STANDING, "lm": true, "cut": INF}
 		var st: SurfaceTool = null
 		var grounds := {}
+		var kit: Array = []  # its shrubs' copings and clipped hedges
 		for q in Models.MODELS[key]:
 			if q[0] == 3:
 				lm_trees.append([Vector3(L.pos.x + q[1] * k, q[5] * k, L.pos.y + q[2] * k), q[3] * k, q[4]])
@@ -4460,6 +4469,16 @@ func build_buildings() -> void:
 			var at_: Vector2 = L.pos + lo + sz / 2
 			if q[0] == 0:
 				var tint := Color(q[7])
+				# a shrub traced as a bare green block stands as a coped concrete planter of clipped hedge
+				if q[8] < 0 and sz.x * sz.y < 1.0 and q[5] * k < 0.5 and (q[6] - q[5]) * k >= 0.5 and (q[6] - q[5]) * k < 1.2 and tint.h > 0.17 and tint.h < 0.45 and tint.s > 0.3:
+					var y0: float = q[5] * k
+					var rim := y0 + 0.45
+					if kit.is_empty():
+						kit = [surface(lm_kit), surface(lm_leaf)]
+					planter_into(kit[0], kit[1], Vector3(L.pos.x + lo.x, y0, L.pos.y + lo.y), Vector3(L.pos.x + lo.x + sz.x, rim, L.pos.y + lo.y + sz.y), lm_r, false)
+					rec.box.append(boxes.size())
+					boxes.append([Vector3(sz.x, rim - y0, sz.y), Vector3(at_.x, (y0 + rim) / 2, at_.y), Color("b3ad9f", (q[9] + 0.5) / 8.0), -1.0, 0.0])
+					continue
 				# a pool or lawn slab takes the city's own textured water or park ground on top: a pool lies flush on the
 				# ground in place of its slab, a lawn keeps its slab (a raised bank) under a textured top
 				var gk := ""
@@ -4503,6 +4522,8 @@ func build_buildings() -> void:
 			rec.shapes = [mm_node(mm, building_mat, city)]
 		if not grounds.is_empty():
 			rec.shapes = rec.get("shapes", []) + [commit(grounds.values(), city)]
+		if not kit.is_empty():
+			rec.shapes = rec.get("shapes", []) + [commit(kit, city)]
 		brecs.append(rec)
 	var bm := BoxMesh.new()
 	box_mm = multimesh(bm, boxes.size(), true, true)
@@ -7589,10 +7610,12 @@ func car_park_kit() -> void:
 	cast(set_node, Vector2(3.18, -15.26), 0.0, 0.62, 0.62, true)
 
 
-## A coped concrete trough from p0 to p1 (its rim at p1.y), grimed at its foot, holding a clipped hedge along x.
-func planter_into(st: SurfaceTool, fol: SurfaceTool, p0: Vector3, p1: Vector3, r: RandomNumberGenerator) -> void:
-	box_into(st, p0, p1, Color("b3ad9f"))
-	box_into(st, p0 - Vector3(0.01, 0, 0.01), Vector3(p1.x + 0.01, 0.03, p1.z + 0.01), Color("8c877c"))  # grime at its foot
+## A coped concrete trough from p0 to p1 (its rim at p1.y), grimed at its foot, holding a clipped hedge along x;
+## without its body, only the coping, soil and hedge, for a trough drawn as a building box.
+func planter_into(st: SurfaceTool, fol: SurfaceTool, p0: Vector3, p1: Vector3, r: RandomNumberGenerator, body := true) -> void:
+	if body:
+		box_into(st, p0, p1, Color("b3ad9f"))
+		box_into(st, p0 - Vector3(0.01, 0, 0.01), Vector3(p1.x + 0.01, p0.y + 0.07, p1.z + 0.01), Color("8c877c"))  # grime at its foot
 	box_into(st, Vector3(p0.x - 0.04, p1.y, p0.z - 0.04), Vector3(p1.x + 0.04, p1.y + 0.05, p1.z + 0.04), Color("d6d0c3"))
 	box_into(st, Vector3(p0.x + 0.06, p1.y + 0.05, p0.z + 0.06), Vector3(p1.x - 0.06, p1.y + 0.055, p1.z - 0.06), Color("5a4636"))
 	var y := p1.y - 0.26  # the hedge's heights over the long trough's rim
