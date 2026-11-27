@@ -5358,6 +5358,12 @@ func update_fade() -> void:
 	# city buildings in front of the street are cut down to their ground floor (cut back to the far edge of the
 	# near sidewalk when they reach over it), so the street shows over a block that still reads as city
 	var edge := front.position.y + 14.8
+	# on the map, a building standing in front of one of your shops and over a good part of it on screen is cut down
+	# to its ground floor too, so every branch shows under its pin
+	var shops := []
+	if mode == "city":
+		for i in range(0, lot_feet.size(), 2):
+			shops.append([lot_feet[i], foot_rect(lot_feet[i], 3.1)])
 	var dirty := {}
 	for rec in brecs:
 		var f: Rect2 = rec.foot
@@ -5365,6 +5371,12 @@ func update_fade() -> void:
 		var back := INF
 		if lot_feet.any(func(q): return f.intersects(q)):
 			state = GONE
+		elif not shops.is_empty() and not rec.has("lm"):
+			var fr := foot_rect(f, rec.h)
+			for s in shops:
+				var q: Rect2 = s[0]
+				if (f.position.x >= q.end.x or f.position.y >= q.end.y) and fr.intersection(s[1]).get_area() > s[1].get_area() * 0.15:
+					state = f.position.y
 		elif on:
 			if set_feet.any(func(q): return f.intersects(q)) or (f.intersects(front) and f.get_center().y < front.position.y + 7.2):
 				state = GONE
