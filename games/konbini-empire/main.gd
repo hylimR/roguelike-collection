@@ -26,7 +26,7 @@ const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "infl
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["perks", 10], "learner": ["decor", 8], "spirit": ["walk", 21],
 	"bulk": ["perks", 7], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
-	"earlyBird": ["perks", 3], "upsell": ["perks", 11], "pointCard": ["perks", 4], "comboMaster": ["perks", 10], "thickSkin": ["drawn", "shield"],
+	"earlyBird": ["perks", 3], "upsell": ["perks", 11], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["perks", 11], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
@@ -2461,6 +2461,44 @@ func premium_tag() -> ImageTexture:
 					if q.x + q.y < -1.5 and q.length() > 1.2:
 						c = Color("fff6d6")
 			img.set_pixel(x, y, c)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Combo Master's picture, in the sprites' chunky pixels: the till's combo call, a bold orange x10, over a meter of five
+## bars stepping up from yellow to red, the tallest glinting.
+func combo_meter() -> ImageTexture:
+	var n := 40
+	var glyphs := {"1": [".#.", "##.", ".#.", ".#.", "###"], "0": ["###", "#.#", "#.#", "#.#", "###"]}
+	var fill := {}
+	for i in 9:
+		for j in 9:
+			if i - j in [0, 1] or i + j in [8, 9]:
+				fill[Vector2i(3 + i, 7 + j)] = Color("ffc56a") if j == 0 or j == 1 and i in [0, 8] else Color("e07b1a")  # the x, thin enough to stay an x
+	for k in [1, 2]:
+		var g: Array = glyphs["x10"[k]]
+		for gy in 5:
+			for gx in 3:
+				if g[gy][gx] == "#":
+					for s in 9:
+						var v := Vector2i(3 + k * 12 + gx * 3 + s % 3, 1 + gy * 3 + s / 3)
+						fill[v] = Color("ffc56a") if gy == 0 and s < 3 else Color("e07b1a")  # lit along the glyph's top
+	var bar_col := [Color("f6cf3c"), Color("f2ad2e"), Color("f08a24"), Color("e4632c"), Color("d94b3c")]
+	for k in 5:
+		for y in range(37 - 5 - 3 * k, 37):
+			for x in range(3 + k * 7, 9 + k * 7):
+				fill[Vector2i(x, y)] = bar_col[k].lightened(0.3) if x == 3 + k * 7 or y == 37 - 5 - 3 * k else bar_col[k]
+	fill[Vector2i(36, 21)] = Color("fff6d6")
+	var line := Color("3a2f28")
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
 	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
