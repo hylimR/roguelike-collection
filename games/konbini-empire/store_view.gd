@@ -11120,10 +11120,11 @@ func add_events(evs: Array) -> void:
 # ---------- input ----------
 
 ## Sizes the 3D render to the real pixels this view covers. The UI is laid out at 960x540 or more: the window
-## stretches it by min(width / 960, height / 540) and shows the extra width or height as more of the scene.
+## stretches it by min(width / 960, height / 540) and shows the extra width or height as more of the scene. A portrait
+## screen's larger HUD scale (the window's content scale factor) doesn't coarsen the render.
 func fit_viewport() -> void:
 	var win := Vector2(get_window().size)
-	vp_scale = clampf(minf(win.x / 960.0, win.y / 540.0), 1.0, 3.0)
+	vp_scale = clampf(minf(win.x / 960.0, win.y / 540.0), 1.0, 3.0) * get_window().content_scale_factor
 	vp.size = Vector2i((size * vp_scale).round())
 	overlay.queue_redraw()
 

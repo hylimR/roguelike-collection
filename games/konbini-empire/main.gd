@@ -66,7 +66,7 @@ var speed_btn: Button
 var pause_btn: Button
 var seed_btn: Button
 var seed_code: Label  # the seed on its sunken tag in the seed button
-var tabs: HBoxContainer
+var tabs: HFlowContainer
 var ability_row: HBoxContainer
 var pick_btn: Button
 var well_style: StyleBoxTexture
@@ -98,6 +98,12 @@ var banner: PanelContainer
 var banner_text := ""
 var transport_icons: Array[ImageTexture] = []  # the pause button's pause and play glyphs
 var sound_icons: Array[ImageTexture] = []  # the sound button's speaker: two waves, one (music off), crossed out
+var top_row: HFlowContainer
+var clock_keys: HBoxContainer  # pause, speed, sound and seed under the clock
+var news_line: HBoxContainer  # on a portrait screen the bubble and the dock each take a line of their own
+var dock_line: HBoxContainer
+var bubble: PanelContainer
+var dock: HBoxContainer
 var hud_rows: Array[Container] = []  # the HUD's rows over the view, whose chips the map's labels keep clear of
 var dev_js: JavaScriptObject  # keeps the web build's dev hook alive
 
@@ -110,6 +116,9 @@ func _ready() -> void:
 	audio = Audio.new()
 	add_child(audio)
 	build()
+	get_window().size_changed.connect(fit_hud)
+	resized.connect(fit_modal)
+	fit_hud()
 	new_run("")
 	if OS.has_feature("web") and "dev" in str(JavaScriptBridge.eval("location.search")):
 		dev_js = JavaScriptBridge.create_callback(dev_eval)
@@ -650,10 +659,12 @@ func build() -> void:
 	view.lot_clicked.connect(on_lot)
 	add_child(view)
 
-	var top := HBoxContainer.new()
+	var top := HFlowContainer.new()  # wraps onto a second line on a portrait screen
 	pin(top, Control.PRESET_TOP_WIDE, Rect2(214, 8, -8, 38))
-	top.alignment = BoxContainer.ALIGNMENT_END
-	top.add_theme_constant_override("separation", 6)
+	top.alignment = FlowContainer.ALIGNMENT_END
+	top.add_theme_constant_override("h_separation", 6)
+	top.add_theme_constant_override("v_separation", 4)
+	top_row = top
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
 	lbl_cash = label("", INK, 16)
@@ -664,9 +675,11 @@ func build() -> void:
 	lbl_bills = label("", INK)
 	bills_chip = chip([lbl_bills])
 	for c in [chip([picture("perks", 11, 80, Vector2(22, 22)), lbl_cash]), chip([lbl_level, xp_bar]), chip([lbl_rating]), bills_chip]:
+		c.custom_minimum_size.y = 30  # a flow line doesn't stretch its chips to one height as a box row does
 		top.add_child(c)
 	var clock_row := HBoxContainer.new()  # under the clock the view draws
 	clock_row.position = Vector2(16, 92)
+	clock_keys = clock_row
 	clock_row.add_theme_constant_override("separation", 6)
 	clock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_row)
@@ -704,15 +717,24 @@ func build() -> void:
 	bottom.add_theme_constant_override("separation", 6)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bottom)
-	tabs = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
+	tabs = HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 6)
+	tabs.add_theme_constant_override("v_separation", 6)
 	tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(tabs)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(row)
-	hud_rows = [top, clock_row, tabs, row]
+	news_line = HBoxContainer.new()
+	dock_line = HBoxContainer.new()
+	dock_line.alignment = BoxContainer.ALIGNMENT_END
+	for l in [news_line, dock_line]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.visible = false
+		bottom.add_child(l)
+		bottom.move_child(l, -2)
+	hud_rows = [top, clock_row, tabs, row, news_line, dock_line]
 	ability_row = HBoxContainer.new()
 	ability_row.add_theme_constant_override("separation", 6)
 	ability_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -753,7 +775,7 @@ func build() -> void:
 	pick_badge.offset_bottom = 14
 	pick_btn.add_child(pick_badge)
 	row.add_child(pick_btn)
-	var bubble := PanelContainer.new()
+	bubble = PanelContainer.new()
 	bubble.add_theme_stylebox_override("panel", box(PAPER, 20, 8, 0, 4))
 	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bubble.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -778,7 +800,7 @@ func build() -> void:
 	bh.add_child(info)
 	info.custom_minimum_size = Vector2(150, info.get_theme_font("normal_font").get_height(11) * 3 - 6)  # always three lines tall, so the tabs above never jump
 	info.resized.connect(fit_info)
-	var dock := HBoxContainer.new()
+	dock = HBoxContainer.new()
 	dock.add_theme_constant_override("separation", 6)
 	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(dock)
@@ -1212,6 +1234,7 @@ func refresh_ui() -> void:
 	pause_btn.icon = transport_icons[1 if held else 0]
 	set_banner("paused" if held else ("listing" if view.pick == "listing" and view.mode == "city" else ""))
 	banner.position.x = (size.x - banner.size.x) / 2.0
+	banner.position.y = tabs.global_position.y - global_position.y - banner.size.y - 10 if news_line.visible else 48.0
 
 	if tabs.get_child_count() != sim.branches.size():
 		for c in tabs.get_children():
@@ -1298,6 +1321,9 @@ func refresh_ui() -> void:
 		(rival_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = chain
 	refresh_shelves(b)
 	store_card.visible = view.mode == "store"  # the map gets the whole screen
+	store_card.position.y = top_row.get_rect().end.y + 8
+	if news_line.visible:
+		store_card.position.y = maxf(store_card.position.y, clock_keys.get_rect().end.y + 8)
 	store_card.size = Vector2(CARD_W, 0)  # shrinks back to its content when a store has fewer lines
 	var crew: Array = st.crew.map(func(m): return "%s %s" % [ROLE_ICON[m.role], m.name])
 	staff_btn.tooltip_text = "Hire and fire at this store  [S]\nCrew: " + (", ".join(crew) if not crew.is_empty() else "just you")
@@ -1468,7 +1494,6 @@ func refresh_shelves(b: Dictionary) -> void:
 func open_modal(title: String, body: Control, keys := {}, kind := "", color := MINT) -> void:
 	close_modal()
 	modal = Control.new()
-	modal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0.32, 0.23, 0.1, 0.45)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1485,8 +1510,36 @@ func open_modal(title: String, body: Control, keys := {}, kind := "", color := M
 	v.add_child(tag(label(title, Color.WHITE, 22), color))
 	v.add_child(body)
 	add_child(modal)
+	modal.get_child(1).minimum_size_changed.connect(fit_modal)
+	fit_modal()
 	modal_keys = keys
 	modal_kind = kind
+
+
+## Shrinks a card that would overflow the screen, as a portrait one can, to fit it whole.
+func fit_modal() -> void:
+	if modal == null:
+		return
+	var need: Vector2 = modal.get_child(1).get_combined_minimum_size() + Vector2(16, 16)
+	var s := minf(1.0, minf(size.x / need.x, size.y / need.y))
+	modal.scale = Vector2(s, s)
+	modal.size = size / s
+
+
+## A portrait screen lays the HUD out 480 units wide (or 800 tall) rather than 960, so it isn't shrunk to unreadable,
+## and gives the speech bubble and the dock a line each.
+func fit_hud() -> void:
+	var win := Vector2(get_window().size)
+	var base := minf(win.x / 960.0, win.y / 540.0)
+	var f := clampf(win.y / base / 800.0, 1.0, 2.0) if win.y > win.x else 1.0
+	get_window().content_scale_factor = f
+	var narrow := f > 1.0
+	if narrow == news_line.visible:
+		return
+	news_line.visible = narrow
+	dock_line.visible = narrow
+	bubble.reparent(news_line if narrow else ability_row.get_parent(), false)
+	dock.reparent(dock_line if narrow else ability_row.get_parent(), false)
 
 
 func close_modal() -> void:
