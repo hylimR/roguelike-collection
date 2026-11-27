@@ -1369,6 +1369,8 @@ var works_glow_mat: StandardMaterial3D  # the works' flashing lamps and arrow bo
 var tone_flip := false  # box_into and turned_box_into shade for a mesh that will stand turned half round
 var car_lamp_tex: ImageTexture  # the vehicles sheet's lamps lit, frame for frame, over a clear ground
 var car_snow_tex: ImageTexture  # the vehicles sheet's parked cars with snow on their tops, over a clear ground
+var winter_tex: ImageTexture  # the outdoor sheet with its trees bare and its evergreens snowed, for a cold snap
+var set_trees: Array = []  # the street set's trees and bushes, which swap to winter_tex on a cold snap
 var tv: Node3D  # the set's TV crew, shown on a TV Feature day
 var crew_tex: Array = []  # the TV crew's reporter and camera operator, painted once over walk.png frames
 var health: Node3D  # the health centre's wagon and a sanitiser stand, shown on a Health Inspection day
@@ -5200,7 +5202,7 @@ func build_trees() -> void:
 			base.append(tf)
 		mm_node(sh, tree_shadow_mat, city)
 		mm_node(mm, m, city)
-		tree_mms.append([mm, base, qs.y, sh])
+		tree_mms.append([mm, base, qs.y, sh, m])
 
 
 ## Plots, and in city mode every branch's storefront with its rival beside it (the focused one is the street set).
@@ -6118,6 +6120,120 @@ static func car_snow(sheet: Image) -> Image:
 				var u: Vector2i = q + n
 				if u.x >= 0 and u.y >= 0 and u.x < VEHICLE_CELL.x and u.y < VEHICLE_CELL.y and not top.has(u) and not lip.has(u) and not bare.has(u) and sheet.get_pixelv(o + u).a > 0.5:
 					img.set_pixelv(o + u, sheet.get_pixelv(o + u).lerp(Color(0.24, 0.27, 0.38), 0.55))
+	return img
+
+
+## Every tree and bush in sight bare or snowed while `cold`: the set's sprites and the city's tree MultiMeshes.
+func wintry(cold: bool) -> void:
+	if cold and not winter_tex:
+		var sheet: Image = tex["outdoor"].get_image()
+		sheet.decompress()
+		sheet.convert(Image.FORMAT_RGBA8)
+		var w := winter_trees(sheet)
+		w.generate_mipmaps()
+		winter_tex = ImageTexture.create_from_image(w)
+	var t: Texture2D = winter_tex if cold else tex["outdoor"]
+	set_trees = set_trees.filter(func(s): return is_instance_valid(s))
+	for s: Sprite3D in set_trees:
+		if s.texture != t:
+			s.texture = t
+	for tm in tree_mms:
+		if tm[4].albedo_texture != t:
+			tm[4].albedo_texture = t
+
+
+## The outdoor sheet's trees and bushes in a cold snap, drawn on its 2 px grid: the maple, the green tree and the cherry
+## stand bare, a tapering trunk forking into limbs and twigs, outlined dark and lit down their left, snow lying along
+## every limb that runs flat enough to hold it; the cedar and the bushes keep their foliage, its lit clumps and top edge
+## buried in snow and the rest darkened to a winter green.
+static func winter_trees(sheet: Image) -> Image:
+	var img := sheet.duplicate()
+	var r := RandomNumberGenerator.new()
+	for f in 3:
+		r.seed = 90 + f
+		var bark: Color = [Color("5e4334"), Color("5b4636"), Color("57434a")][f]
+		var wood := {}  # 64 px cell -> limb width there
+		var limb := func(me: Callable, a: Vector2, ang: float, len: float, w: float, depth: int) -> void:
+			var b := a + Vector2.from_angle(ang) * len
+			var n := int(len * 2.0) + 1
+			for i in n + 1:
+				var p := a.lerp(b, float(i) / n)
+				var ww := lerpf(w, maxf(w * 0.7, 1.0), float(i) / n)
+				var rad := maxf(ww / 2.0, 0.55)
+				for y in range(floori(p.y - rad), ceili(p.y + rad) + 1):
+					for x in range(floori(p.x - rad), ceili(p.x + rad) + 1):
+						if Vector2(x, y).distance_to(p) <= rad and x >= 1 and x < 63 and y >= 1 and y < 63:
+							wood[Vector2i(x, y)] = maxf(wood.get(Vector2i(x, y), 0.0), ww)
+			if depth == 0:
+				return
+			var kids := 3 if depth >= 3 and r.randf() < 0.2 else 2
+			for k in kids:
+				var spread := r.randf_range(0.38, 0.55) * (1.0 if k % 2 == 0 else -1.0) + (r.randf_range(-0.15, 0.15) if k == 2 else 0.0)
+				var up: float = lerp_angle(ang + spread, -PI / 2, 0.22)
+				me.call(me, b, up, len * r.randf_range(0.7, 0.8), maxf(w * 0.65, 1.0), depth - 1)
+		var base := Vector2(32.0 + r.randf_range(-1, 1), 62.0)
+		var top := base + Vector2(r.randf_range(-1.5, 1.5), -r.randf_range(19, 23))
+		limb.call(limb, base, base.angle_to_point(top), base.distance_to(top), 5.5, 0)
+		for k in 3:
+			var ang: float = -PI / 2 + [-0.85, 0.05, 0.9][k] + r.randf_range(-0.12, 0.12)
+			limb.call(limb, top, ang, r.randf_range(9.0, 10.5) + (3.0 if k == 1 else 0.0), 4.0, 4)
+		for side in [-1.0, 1.0]:  # a low limb off each side of the trunk
+			limb.call(limb, base.lerp(top, r.randf_range(0.55, 0.75)), -PI / 2 + side * r.randf_range(0.9, 1.15), r.randf_range(6.5, 8.5), 2.0, 2)
+		var snow := {}
+		for q: Vector2i in wood:
+			var above := q + Vector2i(0, -1)
+			if wood.has(above) or above.y < 1 or q.y > 50:
+				continue
+			var flat: bool = wood.has(q + Vector2i(1, 0)) or wood.has(q + Vector2i(-1, 0))
+			if flat or r.randf() < 0.25:
+				snow[above] = true
+		var cell := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		var dark := bark.darkened(0.6)
+		for q: Vector2i in wood:
+			var edge := false
+			for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+				if not wood.has(q + n):
+					edge = true
+			var c := bark
+			if edge and wood[q] > 1.5:
+				c = dark if wood.has(q + Vector2i(-1, 0)) or not wood.has(q + Vector2i(1, 0)) else bark.lightened(0.25)
+			elif not wood.has(q + Vector2i(-1, 0)) or not wood.has(q + Vector2i(-2, 0)):
+				c = bark.lightened(0.22)
+			elif wood[q] <= 1.5:
+				c = bark.darkened(0.25)
+			cell.set_pixelv(q, c)
+		for q: Vector2i in snow:
+			cell.set_pixelv(q, Color(0.96, 0.97, 1.0) if not snow.has(q + Vector2i(0, 1)) or r.randf() < 0.5 else Color(0.82, 0.87, 0.96))
+		for q: Vector2i in snow:
+			var u := q + Vector2i(0, -1)
+			if u.y >= 0 and not snow.has(u) and not wood.has(u) and wood.get(q + Vector2i(0, 1), 0.0) > 1.5:
+				cell.set_pixelv(u, Color(0.5, 0.56, 0.7))
+		cell.resize(128, 128, Image.INTERPOLATE_NEAREST)
+		img.fill_rect(Rect2i(f * 128, 0, 128, 128), Color(0, 0, 0, 0))
+		img.blit_rect(cell, Rect2i(0, 0, 128, 128), Vector2i(f * 128, 0))
+	for f: int in [3, 4, 5]:
+		r.seed = 90 + f
+		var o := Vector2i(f * 128, 0)
+		var lums := []
+		for y in 128:
+			for x in 128:
+				var c := sheet.get_pixel(o.x + x, y)
+				if c.a > 0.5 and (c.g > c.b or f == 5 and c.r > c.b) and c.get_luminance() > 0.15:
+					lums.append(c.get_luminance())
+		lums.sort()
+		var cut: float = lums[int(lums.size() * (0.6 if f == 3 else 0.72))] if not lums.is_empty() else 1.0
+		for y in 128:
+			for x in 128:
+				var c := sheet.get_pixel(o.x + x, y)
+				if c.a < 0.5:
+					continue
+				var leaf: bool = (c.g > c.b or f == 5 and c.r > c.b) and c.get_luminance() > 0.15
+				var crest := y >= 2 and sheet.get_pixel(o.x + x, y - 2).a < 0.5 or y >= 4 and sheet.get_pixel(o.x + x, y - 4).a < 0.5
+				if leaf and (c.get_luminance() >= cut or crest) and y < 112:
+					img.set_pixel(o.x + x, y, Color(0.97, 0.98, 1.0).lerp(Color(0.78, 0.84, 0.95), clampf((cut - c.get_luminance()) * 4.0, 0.0, 0.6)))
+				elif leaf:
+					var g := Color.from_hsv(c.h, c.s * 0.55, c.v * 0.72, c.a)
+					img.set_pixel(o.x + x, y, g.lerp(Color(0.32, 0.38, 0.48), 0.25))
 	return img
 
 
@@ -7989,6 +8105,7 @@ func build_set() -> void:
 		tree.position = Vector3(tx, OUTDOOR / 2.0 * OUTDOOR_PX * 0.8 - 0.05, -19.3)
 		set_node.add_child(tree)
 		lit_sprites.append(tree)
+		set_trees.append(tree)
 		blob(set_node, Vector2(tx, -19.3), 1.3)
 		outdoor_cast(set_node, 1, Vector2(tx, -19.3), 0.8)
 	for mh in [Vector2(-34.0, -1.9), Vector2(-17.0, 1.9), Vector2(13.0, -1.9), Vector2(33.0, 1.9)]:
@@ -8249,6 +8366,8 @@ func build_set() -> void:
 		s.position = Vector3(p[1].x, OUTDOOR / 2.0 * OUTDOOR_PX * OUTDOOR_SCALE[p[0]] * 0.55 - 0.05, p[1].y)
 		host.add_child(s)
 		lit_sprites.append(s)
+		if p[0] <= 5:
+			set_trees.append(s)
 		blob(host, p[1], PROP_BLOB.get(p[0], OUTDOOR_SCALE[p[0]] * 1.5))
 		outdoor_cast(host, p[0], p[1], OUTDOOR_SCALE[p[0]] * 0.55)
 	shop_spill_mat.albedo_texture = shop_spill_tex(zl)
@@ -11148,6 +11267,7 @@ func _process(delta: float) -> void:
 		building_mat.set_shader_parameter("snow", 1.0 if cold else 0.0)
 		for sn in lm_snow:
 			sn.visible = cold
+		wintry(cold)
 		if fit_pins > 0 and mode == "city" and not hud_keep.is_empty():
 			fit_pins -= 1
 			clear_hud()
