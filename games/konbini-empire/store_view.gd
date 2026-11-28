@@ -1254,6 +1254,7 @@ var tactile_m: StandardMaterial3D
 var car_park_m: ShaderMaterial
 var lot_paint_m: ShaderMaterial
 var lot_hatch_m: ShaderMaterial
+var lot_tar_m: ShaderMaterial  # a branch lot's apron on the city map, floodlit like the car park
 var floodlit_mats: Array = []  # the car park's tarmac and paint, lit by its floodlight after dark
 var road_paint_m: StandardMaterial3D
 var side_tar_m: StandardMaterial3D
@@ -5215,6 +5216,8 @@ func build_lots() -> void:
 	for i in sim.lots.size():
 		var L: Dictionary = sim.lots[i]
 		var r := Rect2(L.x0, L.front - Sim.City.LOT_D, Sim.City.LOT_W, Sim.City.LOT_D)
+		if sim.branches.any(func(b): return b.lot == i and not (mode == "store" and is_same(b, branch))):
+			continue  # its shop's car park covers it
 		var u := [0.0, 1.0] if i % 2 == 0 else [1.0, 0.0]  # every other lot mirrored, its tracks and weeds the other way
 		add_quad(plot, [Vector3(r.position.x, -0.08, r.position.y), Vector3(r.end.x, -0.08, r.position.y), Vector3(r.end.x, -0.08, r.end.y), Vector3(r.position.x, -0.08, r.end.y)],
 			[Vector2(u[0], 0), Vector2(u[1], 0), Vector2(u[1], 1), Vector2(u[0], 1)])
@@ -5228,6 +5231,7 @@ func build_lots() -> void:
 		n.position = o
 		lots_node.add_child(n)
 		build_shop(n, Sim.ZONE_LEFT[b.store.size])
+		lot_car_park(n, Sim.ORIGIN.x + Sim.ZONE_LEFT[b.store.size], b.lot % 3)
 		build_rival(n, b.rival, rival_span(b.rival))
 		lot_nodes.append([n, Vector2(o.x + Sim.ORIGIN.x, o.z + Sim.ORIGIN.y)])
 		var zl: float = Sim.ZONE_LEFT[b.store.size]
@@ -7719,16 +7723,90 @@ func a_board(at: Vector2, turn: float) -> void:
 	commit([fs, st], set_node)
 
 
+## A car nosed into the right-hand bay of your car park, front wheels at the stop, its shade under it (street frame).
+func park_car(parent: Node3D, kv: int) -> Sprite3D:
+	# its art's footprint centre (midway across, a quarter of its drawn width above its lowest point) held on the
+	# bay's centre line, slid along the view to clear the ground
+	var car := sprite("vehicles", Rect2(kv * 2 * VEHICLE_CELL.x, 0, VEHICLE_CELL.x, VEHICLE_CELL.y), VEHICLE_PX)
+	parent.add_child(car)
+	facing(car, Vector3(0, 0, -1), kv * 2, VEHICLE_CELL)
+	var u: Rect2i = tex["vehicles"].get_image().get_region(Rect2i(car.region_rect)).get_used_rect()
+	var fx: float = u.get_center().x if not car.flip_h else VEHICLE_CELL.x - u.get_center().x
+	var fy: float = u.end.y - u.size.x / 4.0
+	car.offset = Vector2(VEHICLE_CELL.x / 2.0 - fx, fy - VEHICLE_CELL.y / 2.0)
+	var long_: float = (u.end.x - u.position.x) * VEHICLE_PX * 0.5 / 0.7071  # roughly its length along the bay
+	var foot := Vector2(1.46, -15.5 + long_ / 2.0)
+	var tilt := deg_to_rad(PITCH)
+	car.position = Vector3(foot.x, 0, foot.y) + Vector3(sin(PI / 4) * cos(tilt), sin(tilt), cos(PI / 4) * cos(tilt)) * ((u.size.x / 4.0 * VEHICLE_PX - 0.05) / sin(tilt))
+	var car_sh := car_shade(kv)
+	car_sh.position = Vector3(foot.x, 0.0, foot.y)
+	car_sh.rotation.y = PI / 2
+	parent.add_child(car_sh)
+	lit_sprites.append(car)
+	return car
+
+
+func lot_paint() -> ShaderMaterial:
+	if not lot_paint_m:
+		lot_paint_m = floodlit(Color.WHITE, road_paint().albedo_texture)
+		lot_hatch_m = floodlit(Color("e2c048"))
+	return lot_paint_m
+
+
+## A row of bays 4.6 m deep in from the aisle, a line at each x and one along their heads joining the first to the
+## last; uv runs along each line through a band of the road paint clear of the lanes' wheel paths.
+func bay_lines(lines: SurfaceTool, xs: Array, y: float) -> void:
+	for bx in xs:
+		add_quad(lines, [Vector3(bx, y, -15.6), Vector3(bx + 0.13, y, -15.6), Vector3(bx + 0.13, y, -11.0), Vector3(bx, y, -11.0)],
+			[Vector2(-1.95, 0.03), Vector2(-1.95, 0.046), Vector2(-1.375, 0.046), Vector2(-1.375, 0.03)])
+	var x1: float = xs[-1] + 0.13
+	add_quad(lines, [Vector3(xs[0], y, -15.6), Vector3(x1, y, -15.6), Vector3(x1, y, -15.47), Vector3(xs[0], y, -15.47)],
+		[Vector2(xs[0] / 8.0, 0.06), Vector2(x1 / 8.0, 0.06), Vector2(x1 / 8.0, 0.076), Vector2(xs[0] / 8.0, 0.076)])
+
+
+## A branch's whole lot on the city map, round its shop (street frame, the lot over x -21..1, z -17.2..-7.2): your car
+## park as on the street with its furniture, the rest of the lot beside the shop laid as more bays in a kerbed apron
+## open to the street, and poured slabs behind the shop, all lit by the pole's floods after dark.
+func lot_car_park(parent: Node3D, xl: float, kv: int) -> void:
+	if not lot_tar_m:
+		lot_tar_m = floodlit(Color.WHITE, side_tarmac().albedo_texture)
+	var bay := surface(car_park())
+	rect_quad(bay, Rect2(-3.4, -16.0, 7.1, 8.8), -0.05, 1.0)
+	var tar := surface(lot_tar_m)
+	rect_quad(tar, Rect2(-21.0, -17.2, xl + 21.0, 10.0), -0.05, 0.0, false, 0.0625)
+	var yard := surface(slabs())
+	rect_quad(yard, Rect2(xl, -17.2, 3.7 - xl, 0.95), -0.05, 0.0, false, 1.0 / 7.2)
+	var kerb := surface(mat(Color("8f8b84")))
+	for kb in [Rect2(-3.4, -16.25, 7.1, 0.25), Rect2(3.45, -16.25, 0.25, 9.05), Rect2(-21.0, -17.2, 0.25, 10.0), Rect2(-20.75, -17.2, xl + 20.75, 0.25)]:
+		rect_quad(kerb, kb, -0.036)
+	var lines := surface(lot_paint())
+	bay_lines(lines, [-2.2, 0.2, 2.6], -0.04)
+	var xs := []
+	var bx := -20.3
+	while bx + 2.5 <= xl - 0.3:
+		xs.append(bx)
+		bx += 2.5
+	if xs.size() > 0:
+		xs.append(bx)
+		bay_lines(lines, xs, -0.04)
+	commit([bay, tar, yard, kerb, lines], parent)
+	car_park_kit(parent, xs)
+	park_car(parent, kv)
+
+
 ## The car park's furniture in one surface: wheel stops banded in yellow, a low planter along the back below the
 ## till's sight line and a square one guarding the front corner by the pole sign, each a coped concrete trough holding a
 ## clipped hedge of lumpy shrubs with a few azaleas in flower, their foliage leafed in leaf_tex and each lump bellying
 ## out over a shaded waist.
-func car_park_kit() -> void:
+func car_park_kit(parent: Node3D = set_node, more: Array = []) -> void:
 	var kit := mat(Color.WHITE)
 	kit.vertex_color_use_as_albedo = true
 	kit.vertex_color_is_srgb = true
 	var st := surface(kit)
-	for cx in [-1.0, 1.4]:
+	var bays := [-1.0, 1.4]
+	for k in range(more.size() - 1):
+		bays.append(more[k] + 1.315)
+	for cx in bays:
 		box_into(st, Vector3(cx - 0.75, -0.04, -15.4), Vector3(cx + 0.75, 0.08, -15.2), Color("d8d2c4"))
 		for bx in [-0.42, 0.42]:
 			box_into(st, Vector3(cx + bx - 0.1, -0.04, -15.41), Vector3(cx + bx + 0.1, 0.085, -15.19), Color("e2b23a"))
@@ -7738,13 +7816,14 @@ func car_park_kit() -> void:
 	fm.vertex_color_use_as_albedo = true
 	fm.vertex_color_is_srgb = true
 	var fol := surface(fm)
-	var sn := surface(kit)
+	var sn: SurfaceTool = surface(kit) if parent == set_node else null
 	planter_into(st, fol, Vector3(-3.2, -0.04, -16.8), Vector3(2.0, 0.26, -16.3), r, true, sn)
 	planter_into(st, fol, Vector3(2.86, -0.04, -15.58), Vector3(3.5, 0.3, -14.94), r, true, sn)
-	commit([st, fol], set_node)
-	commit([sn], snow_cover)
-	blob(set_node, Vector2(3.18, -15.26), 0.42)
-	cast(set_node, Vector2(3.18, -15.26), 0.0, 0.62, 0.62, true)
+	commit([st, fol], parent)
+	if sn:
+		commit([sn], snow_cover)
+	blob(parent, Vector2(3.18, -15.26), 0.42)
+	cast(parent, Vector2(3.18, -15.26), 0.0, 0.62, 0.62, true)
 
 
 ## A coped concrete trough from p0 to p1 (its rim at p1.y), grimed at its foot, holding a clipped hedge along x;
@@ -8012,15 +8091,8 @@ func build_set() -> void:
 	rect_quad(bay, Rect2(-3.4, -16.0, 7.1, 8.8), -0.042, 1.0)
 	# its bay lines and the arrow leading drivers in off the street, laid in the street's paint as geometry so they
 	# stay whole at every zoom; uv runs along each line through a band of the paint clear of the lanes' wheel paths
-	if not lot_paint_m:
-		lot_paint_m = floodlit(Color.WHITE, road_paint().albedo_texture)
-		lot_hatch_m = floodlit(Color("e2c048"))
-	var lines := surface(lot_paint_m)
-	for bx in [-2.2, 0.2, 2.6]:
-		add_quad(lines, [Vector3(bx, -0.04, -15.6), Vector3(bx + 0.13, -0.04, -15.6), Vector3(bx + 0.13, -0.04, -11.0), Vector3(bx, -0.04, -11.0)],
-			[Vector2(-1.95, 0.03), Vector2(-1.95, 0.046), Vector2(-1.375, 0.046), Vector2(-1.375, 0.03)])
-	add_quad(lines, [Vector3(-2.2, -0.04, -15.6), Vector3(2.73, -0.04, -15.6), Vector3(2.73, -0.04, -15.47), Vector3(-2.2, -0.04, -15.47)],
-		[Vector2(-0.275, 0.06), Vector2(0.341, 0.06), Vector2(0.341, 0.076), Vector2(-0.275, 0.076)])
+	var lines := surface(lot_paint())
+	bay_lines(lines, [-2.2, 0.2, 2.6], -0.04)
 	poly_fill(lines, PackedVector2Array([Vector2(0.95, -8.1), Vector2(0.95, -9.55), Vector2(0.55, -9.55), Vector2(1.07, -10.35), Vector2(1.59, -9.55), Vector2(1.19, -9.55), Vector2(1.19, -8.1)]), -0.04)
 	for kb in [Rect2(-3.4, -16.25, 7.1, 0.25), Rect2(3.45, -16.25, 0.25, 9.05)]:  # kerb round the back and side
 		rect_quad(kerb, kb, -0.036)
@@ -8056,25 +8128,8 @@ func build_set() -> void:
 	health = health_check()
 	heat = ice_stand()
 	car_park_kit()
-	# a car nosed into the right-hand bay, front wheels at the stop: its art's footprint centre (midway across, a quarter
-	# of its drawn width above its lowest point) held on the bay's centre line, slid along the view to clear the ground
 	var kv: int = b.lot % 3
-	var car := sprite("vehicles", Rect2(kv * 2 * VEHICLE_CELL.x, 0, VEHICLE_CELL.x, VEHICLE_CELL.y), VEHICLE_PX)
-	set_node.add_child(car)
-	facing(car, Vector3(0, 0, -1), kv * 2, VEHICLE_CELL)
-	var u: Rect2i = tex["vehicles"].get_image().get_region(Rect2i(car.region_rect)).get_used_rect()
-	var fx: float = u.get_center().x if not car.flip_h else VEHICLE_CELL.x - u.get_center().x
-	var fy: float = u.end.y - u.size.x / 4.0
-	car.offset = Vector2(VEHICLE_CELL.x / 2.0 - fx, fy - VEHICLE_CELL.y / 2.0)
-	var long_: float = (u.end.x - u.position.x) * VEHICLE_PX * 0.5 / 0.7071  # roughly its length along the bay
-	var foot := Vector2(1.46, -15.5 + long_ / 2.0)
-	var tilt := deg_to_rad(PITCH)
-	car.position = Vector3(foot.x, 0, foot.y) + Vector3(sin(PI / 4) * cos(tilt), sin(tilt), cos(PI / 4) * cos(tilt)) * ((u.size.x / 4.0 * VEHICLE_PX - 0.05) / sin(tilt))
-	var car_sh := car_shade(kv)
-	car_sh.position = Vector3(foot.x, 0.0, foot.y)
-	car_sh.rotation.y = PI / 2
-	set_node.add_child(car_sh)
-	lit_sprites.append(car)
+	var car := park_car(set_node, kv)
 	if not car_snow_tex:
 		var sheet: Image = tex["vehicles"].get_image()
 		sheet.decompress()
