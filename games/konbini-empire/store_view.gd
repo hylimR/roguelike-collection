@@ -10198,6 +10198,46 @@ func build_shop(parent: Node3D, zl: float) -> void:
 	box_into(kit, Vector3(x1 - 1.2 - (units - 1) * 1.6 + 0.25, 3.195, z0 + 0.25), Vector3(x1 - 0.3, 3.315, z0 + 0.37), Color("c9c6bd"))
 	box_into(kit, Vector3(x1 - 0.42, 0.3, z0 - 0.14), Vector3(x1 - 0.3, 3.5, z0 - 0.02), Color("c9c6bd"))
 	box_into(kit, Vector3(x1 - 0.42, 3.38, z0 - 0.14), Vector3(x1 - 0.3, 3.5, z0 + 0.37), Color("c9c6bd"))
+	# the side wall to the car park: the glazing wraps the front corner, then a meter box with its conduit to the
+	# roof, a louvred vent, and the staff door under a hood and a lamp, over a plinth
+	var g0 := front - 3.6
+	var g1 := front - 0.5
+	art_panel(parent, crop, Vector2(g1 - g0, 2.05), Vector3(x1 + 0.04, 1.12, (g0 + g1) / 2), Color(0.86, 0.94, 1.0), (g1 - g0) / (2.05 * crop.get_width() / crop.get_height()))
+	parent.get_child(-1).rotation.y = PI / 2
+	var frame := Color("5e6670")
+	for k in 3:
+		var z := lerpf(g0, g1, k / 2.0)
+		box_into(kit, Vector3(x1, 0.1, z - 0.04), Vector3(x1 + 0.1, 2.15, z + 0.04), frame)
+	box_into(kit, Vector3(x1, 0.0, g0), Vector3(x1 + 0.1, 0.1, g1), frame)
+	box_into(kit, Vector3(x1, 0.0, z0), Vector3(x1 + 0.05, 0.28, g0), Color("b4ada0"))
+	var dz := z0 + 1.4
+	box_into(kit, Vector3(x1, 0.28, dz - 0.52), Vector3(x1 + 0.06, 2.2, dz + 0.52), Color("9ea3a8"))
+	box_into(kit, Vector3(x1 + 0.06, 0.28, dz - 0.45), Vector3(x1 + 0.09, 2.13, dz + 0.45), Color("b8bdc2"))
+	box_into(kit, Vector3(x1 + 0.09, 0.28, dz - 0.45), Vector3(x1 + 0.1, 0.55, dz + 0.45), Color("8a8f94"))
+	box_into(kit, Vector3(x1 + 0.09, 1.0, dz + 0.28), Vector3(x1 + 0.15, 1.08, dz + 0.4), Color("3e4246"))
+	box_into(kit, Vector3(x1, 2.3, dz - 0.68), Vector3(x1 + 0.5, 2.38, dz + 0.68), Color("c9c6bd"))
+	light_up(block(parent, Vector3(0.12, 0.12, 0.3), Vector3(x1 + 0.1, 2.48, dz), Color("fff1c8")), 1.0)
+	for g in [[halo_mat, Vector2(0.9, 0.9), Vector3(x1 + 0.2, 2.48, dz), 0.0], [pool_mat, Vector2(2.6, 2.6), Vector3(x1 + 0.9, 0.03, dz), -PI / 2]]:
+		var lm: StandardMaterial3D = g[0].duplicate()
+		lm.albedo_color = Color(0, 0, 0, 0)
+		fascia_glows.append([weakref(lm), Color(1.0, 0.93, 0.78, 0.8)])
+		var q := QuadMesh.new()
+		q.size = g[1]
+		var gl := MeshInstance3D.new()
+		gl.mesh = q
+		gl.material_override = lm
+		gl.position = g[2]
+		gl.rotation.x = g[3]
+		parent.add_child(gl)
+	var mz := z0 + 2.7
+	box_into(kit, Vector3(x1, 1.15, mz - 0.22), Vector3(x1 + 0.14, 1.7, mz + 0.22), Color("d3d1c9"))
+	box_into(kit, Vector3(x1 + 0.14, 1.3, mz - 0.12), Vector3(x1 + 0.15, 1.55, mz + 0.12), Color("8e9aa3"))
+	box_into(kit, Vector3(x1, 1.7, mz - 0.04), Vector3(x1 + 0.07, 3.1, mz + 0.04), Color("c9c6bd"))
+	var vz := z0 + 4.4
+	box_into(kit, Vector3(x1, 1.75, vz - 0.4), Vector3(x1 + 0.04, 2.35, vz + 0.4), Color("6d7378"))
+	for k in 5:
+		var y := 1.8 + k * 0.11
+		box_into(kit, Vector3(x1, y, vz - 0.36), Vector3(x1 + 0.08, y + 0.05, vz + 0.36), Color("c9ccce"))
 	commit([kit, faces], parent)
 	spill(parent, cx, w + 1.6, front)
 	pole_sign(parent)
