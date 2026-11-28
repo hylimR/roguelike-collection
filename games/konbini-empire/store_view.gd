@@ -1540,9 +1540,9 @@ func _ready() -> void:
 	snow_walk_tex = snow_patches(256, 112, func(_x: float, d: float) -> float: return walk.call(d))
 	var slush := func(_x: float, d: float) -> float:  # d metres from the far kerb
 		var z := absf(d - 3.7)  # out from the centre line; the wheels run 1.1 and 2.6 m out
-		var tracks := exp(-pow((z - 1.1) / 0.3, 2.0)) + exp(-pow((z - 2.6) / 0.3, 2.0))
-		return -0.14 + 0.36 * smoothstep(3.0, 3.6, z) + 0.17 * exp(-pow((z - 1.85) / 0.32, 2.0)) + 0.14 * exp(-pow(z / 0.35, 2.0)) - 0.25 * tracks
-	snow_road_tex = snow_patches(512, 237, slush, 2, 1.0)  # 32 px a metre down it, its drifts drawn out along the lanes
+		var tracks := exp(-pow((z - 1.1) / 0.32, 2.0)) + exp(-pow((z - 2.6) / 0.32, 2.0))
+		return -0.1 + 0.24 * smoothstep(2.95, 3.45, z) + 0.1 * exp(-pow((z - 1.85) / 0.22, 2.0)) + 0.09 * exp(-pow(z / 0.2, 2.0)) - 0.16 * tracks
+	snow_road_tex = snow_patches(512, 237, slush, 2, 1.0, 0.4)  # 32 px a metre down it, its drifts drawn out along the lanes
 	snow_lot_tex = snow_patches(227, 282, func(x: float, z: float) -> float:  # 7.1 x 8.8 m, the street at z 8.8
 		var edge := minf(x, 7.1 - x)
 		return -0.2 + 0.5 * smoothstep(1.6, 0.2, z) + 0.3 * smoothstep(0.9, 0.1, edge) * smoothstep(5.5, 3.0, z) + 0.25 * exp(-pow((x - 6.0) / 1.1, 2.0) - pow((z - 1.2) / 1.5, 2.0)))
@@ -6242,8 +6242,9 @@ static func winter_trees(sheet: Image) -> Image:
 ## with the ground showing through, round it a margin of wet, darkened ground flecked with powder, and the odd glint.
 ## Given a size and `lie` (metres across and down the texture to a bias), it lays one shaped patch instead of a tile:
 ## snow heaped where the bias is up, trodden or ploughed down to wet ground where it is down. `stretch` draws its drifts
-## that many times longer across the texture than down it, smoothly; `dirty` turns them to grey slush on wet ground.
-func snow_patches(w := 256, h := 256, lie := Callable(), stretch := 1, dirty := 0.0) -> ImageTexture:
+## that many times longer across the texture than down it, smoothly; `dirty` turns them to grey slush on wet ground;
+## `rough` scales the noise against the bias, low enough that the bias alone decides where snow lies and only frays it.
+func snow_patches(w := 256, h := 256, lie := Callable(), stretch := 1, dirty := 0.0, rough := 1.0) -> ImageTexture:
 	const N := 256
 	var fn := FastNoiseLite.new()
 	fn.seed = 23
@@ -6264,7 +6265,7 @@ func snow_patches(w := 256, h := 256, lie := Callable(), stretch := 1, dirty := 
 		for x in w:
 			var sx := float(x) / stretch
 			var i0 := floori(sx)
-			var v := lerpf(drifts[y % N * N + i0 % N], drifts[y % N * N + (i0 + 1) % N], sx - i0) / 255.0
+			var v := 0.5 + rough * (lerpf(drifts[y % N * N + i0 % N], drifts[y % N * N + (i0 + 1) % N], sx - i0) / 255.0 - 0.5)
 			if lies:
 				v += lie.call((x + 0.5) / 32.0, (y + 0.5) / 32.0)
 			vals[y * w + x] = v
