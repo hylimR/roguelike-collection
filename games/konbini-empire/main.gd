@@ -28,7 +28,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"bulk": ["perks", 7], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
 	"earlyBird": ["perks", 3], "upsell": ["perks", 11], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
-	"investor": ["perks", 11], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
+	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
 	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["decor", 8],
@@ -2544,6 +2544,67 @@ func combo_meter() -> ImageTexture:
 				fill[Vector2i(x, y)] = bar_col[k].lightened(0.3) if x == 3 + k * 7 or y == 37 - 5 - 3 * k else bar_col[k]
 	fill[Vector2i(36, 21)] = Color("fff6d6")
 	var line := Color("3a2f28")
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Investor's picture, in the sprites' chunky pixels: a pink piggy bank, a gold coin dropping into the slot on its
+## back, and a green arrow climbing beside it for the interest.
+func piggy_bank() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var pink := Color("f7b0c0")
+	var shade := Color("e58aa0")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			for k in 4:  # the legs, the far one of each pair in shade
+				if absf(p.x - [9.5, 13.5, 23.0, 27.0][k]) < 1.8 and p.y > 28.0 and p.y < 36.0:
+					c = Color("b85c72") if p.y > 34.0 else (shade if k % 2 == 0 else pink)
+			var t := p - Vector2(4.5, 20.5)
+			if absf(t.length() - 2.0) < 0.75 and not (t.x > 0.0 and t.y > 0.0):
+				c = shade  # the curly tail
+			var b := (p - Vector2(19.0, 23.5)) / Vector2(13.5, 9.5)
+			if b.length() < 1.0:
+				c = pink if b.y < 0.3 - b.x * 0.35 else shade
+				var g := (p - Vector2(14.0, 21.0)) / Vector2(7.0, 4.5)
+				if absf(g.length() - 1.0) < 0.13 and g.y < -0.2 and g.x < 0.6:
+					c = Color("ffe3ea")  # a glint along the back
+			var e := p - Vector2(25.0, 15.5)
+			if e.y < 2.0 and e.y > -3.5 + absf(e.x) * 1.5:
+				c = Color("d96f89") if e.x > -0.5 else pink  # the ear
+			if x >= 15 and x <= 21 and (y == 16 or y == 17):
+				c = line if y == 16 else Color("c96a82")  # the slot and its lip
+			var s := (p - Vector2(32.5, 24.5)) / Vector2(2.8, 3.4)
+			if s.length() < 1.0:
+				c = line if s.length() > 0.78 else Color("f39bb0")
+				if x == 32 and (y == 23 or y == 25):
+					c = Color("b85c72")  # nostrils
+			if x == 27 and (y == 20 or y == 21):
+				c = line
+			var q := p - Vector2(18.0, 7.5)
+			if q.length() < 4.6:
+				c = Color("d9a234") if q.length() > 3.4 and q.x + q.y > -1.0 else Color("f2c14e")
+				if q.length() <= 3.4 and x == 18 and y >= 6 and y <= 8:
+					c = Color("b8862a")
+				if q.length() > 2.2 and q.length() < 3.4 and q.x + q.y < -2.5:
+					c = Color("fff1b8")
+			var a := p - Vector2(35.0, 4.0)
+			if absf(a.x) < 1.0 and a.y > 5.0 and a.y < 12.0 or a.y > 0.0 and a.y <= 5.5 and absf(a.x) < a.y * 0.75:
+				c = Color("3fbf6e") if a.x < 0.0 else Color("2f9e5a")  # the interest climbing
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
