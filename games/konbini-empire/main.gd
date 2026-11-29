@@ -26,7 +26,7 @@ const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "infl
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["perks", 10], "learner": ["decor", 8], "spirit": ["walk", 21],
 	"bulk": ["perks", 7], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
-	"earlyBird": ["perks", 3], "upsell": ["perks", 11], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
+	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
@@ -2605,6 +2605,58 @@ func piggy_bank() -> ImageTexture:
 			var a := p - Vector2(35.0, 4.0)
 			if absf(a.x) < 1.0 and a.y > 5.0 and a.y < 12.0 or a.y > 0.0 and a.y <= 5.5 and absf(a.x) < a.y * 0.75:
 				c = Color("3fbf6e") if a.x < 0.0 else Color("2f9e5a")  # the interest climbing
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Upsell's picture, in the sprites' chunky pixels: a blue shop basket with an onigiri and a bottle of green tea
+## poking out over its rim, and an orange plus badge for the extra item rung up with them.
+func upsell_basket() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if x >= 23 and x <= 29 and y >= 8 and y < 24 or x >= 24 and x <= 28 and y >= 4 and y < 8:
+				c = Color("6cbf5a") if x < 27 else Color("4f9e45")  # the tea bottle, its neck narrower
+				if y < 8:
+					c = Color("e9e4d4") if y > 5 else Color("2f8a4a")  # the cap over a white collar
+				elif y >= 13 and y <= 17:
+					c = Color("f6f1e1") if y > 13 else Color("e07b1a")  # the label, banded in the shop's orange
+				elif x == 24 and y < 13:
+					c = Color("b8e6a8")
+			var o := p - Vector2(16.0, 9.0)
+			if o.y > 0.0 and o.y < 14.0 and absf(o.x) < o.y * 0.68 + 0.6:
+				c = Color("f7f3e8") if o.x < 2.0 else Color("e2dccb")  # the onigiri's rice
+				if absf(o.x) < 2.8 and o.y > 7.0:
+					c = Color("2f3b33") if o.x < 1.5 else Color("1f2823")  # its nori wrap
+			var w := 6.0 + (y - 22) * 0.2
+			if y >= 22 and y <= 36 and x >= w and x < n - w:
+				c = Color("3a8fd0") if x < 26 else Color("2f74b0")
+				if y <= 24:
+					c = Color("8cc8f0") if y == 22 else Color("5aa8e0")  # the rim, lit along its top
+				elif y in [27, 28, 31, 32] and (x - 9) % 5 < 3 and x > w + 1 and x < n - w - 2:
+					c = Color("1f4f80")  # the mesh holes
+				elif y == 36:
+					c = Color("24609a")
+			var b := p - Vector2(34.0, 27.0)
+			if b.length() < 5.2:
+				c = Color("f08a24") if b.y > -2.0 else Color("f6a94a")
+				if absf(b.x) < 1.0 and absf(b.y) < 3.2 or absf(b.y) < 1.0 and absf(b.x) < 3.2:
+					c = Color("fff6d6")
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
