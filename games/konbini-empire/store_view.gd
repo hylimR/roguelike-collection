@@ -1790,6 +1790,11 @@ func update_light() -> void:
 	var c: Color = DAYLIGHT[k - 1][1].lerp(DAYLIGHT[k][1], t)
 	var n := maxf(clampf((h - 18.0) / 4.0, 0.0, 1.0), 0.7 * clampf((7.0 - h) / 1.0, 0.0, 1.0))  # lamps still on at first light
 	var ln := maxf(n, 0.8 * smoothstep(18.4, 19.6, h))
+	# a cold snap's snow cloud hides the low sun: dawn and golden hour go a pale, cool grey, so the snow stays white
+	# instead of turning the colour of sand, and walls facing the sun and your shop's floor lose their glow
+	var overcast := 0.65 if mode == "store" and not branch.is_empty() and branch.event != null and branch.event.id == "coldSnap" else 0.0
+	var l := c.get_luminance()
+	c = c.lerp(Color(l * 0.94, l * 0.97, l), overcast * (1.0 - n))
 	if is_equal_approx(n, night) and is_equal_approx(ln, lamps) and Vector3(c.r - light.r, c.g - light.g, c.b - light.b).length() < 0.004:
 		return
 	light = c
@@ -1809,8 +1814,8 @@ func update_light() -> void:
 	if building_mat:
 		building_mat.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
 		building_mat.set_shader_parameter("night", night)
-		building_mat.set_shader_parameter("golden", golden_at(h))
-		building_mat.set_shader_parameter("dawn", dawn_at(h))
+		building_mat.set_shader_parameter("golden", golden_at(h) * (1.0 - overcast))
+		building_mat.set_shader_parameter("dawn", dawn_at(h) * (1.0 - overcast))
 	if shadow_mat:
 		shadow_mat.set_shader_parameter("strength", 0.42 * (1.0 - night) * (1.0 + 0.3 * golden_at(h)))
 		run_off_shadow_mat.albedo_color = Color(0.08, 0.1, 0.2, 0.42 * (1.0 - night) * (1.0 + 0.3 * golden_at(h)))
@@ -1854,9 +1859,9 @@ func update_light() -> void:
 	headlight_mat.albedo_color = Color(1.0, 0.9, 0.7, 0.6 * night)
 	tail_glow_mat.albedo_color = Color(1.0, 0.12, 0.06, 0.6 * night)
 	spill_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.55 * lamps)
-	var low := maxf(golden_at(h), dawn_at(h))  # the lower the sun, the deeper daylight reaches into your shop
+	var low := maxf(golden_at(h), dawn_at(h)) * (1.0 - overcast)  # the lower the sun, the deeper daylight reaches into your shop
 	sun_in_mat.set_shader_parameter("reach", 5.2 * SUN.z / SUN.y * (1.0 + 0.9 * low))
-	var sun_c := Color(1.0, 0.95, 0.84).lerp(Color(1.0, 0.82, 0.52), golden_at(h)).lerp(Color(1.0, 0.76, 0.66), dawn_at(h))
+	var sun_c := Color(1.0, 0.95, 0.84).lerp(Color(1.0, 0.82, 0.52), golden_at(h) * (1.0 - overcast)).lerp(Color(1.0, 0.76, 0.66), dawn_at(h) * (1.0 - overcast))
 	sun_in_mat.set_shader_parameter("tint", sun_c * Color(1, 1, 1, (1.0 - night) * (0.14 + 0.2 * low)))
 	sun_in_mat.set_shader_parameter("shade", Color(0.38, 0.44, 0.62) * Color(1, 1, 1, (1.0 - night) * 0.28))
 	var on := 1.0 if room_dim == Color.WHITE or mode != "store" else 0.0
