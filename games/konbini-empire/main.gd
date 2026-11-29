@@ -1540,6 +1540,8 @@ func fit_hud() -> void:
 	dock_line.visible = narrow
 	bubble.reparent(news_line if narrow else ability_row.get_parent(), false)
 	dock.reparent(dock_line if narrow else ability_row.get_parent(), false)
+	if modal_kind == "staff":
+		show_staff()
 
 
 func close_modal() -> void:
@@ -2760,11 +2762,13 @@ func show_staff() -> void:
 		return
 	var b: Dictionary = sim.branches[sim.active]
 	var st: Dictionary = b.store
+	var narrow := news_line.visible  # a portrait screen stacks the lists in one column, so the card isn't shrunk to unreadable
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(label("Cash %s. Hiring costs a day's wage now; wages are paid every midnight." % yen(sim.player.cash), MUTED))
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 22)
+	v.add_child(para("Cash %s. Hiring costs a day's wage now; wages are paid every midnight." % yen(sim.player.cash), MUTED, 400) if narrow
+			else label("Cash %s. Hiring costs a day's wage now; wages are paid every midnight." % yen(sim.player.cash), MUTED))
+	var cols: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 10 if narrow else 22)
 	v.add_child(cols)
 	var crew := VBoxContainer.new()
 	crew.custom_minimum_size.x = 250
@@ -2773,7 +2777,7 @@ func show_staff() -> void:
 	var rows := staff_grid()
 	for m in st.crew:
 		rows.add_child(role_tag(m.role))
-		member_cells(rows, m, 100)
+		member_cells(rows, m, 100, narrow)
 		rows.add_child(small_button("Fire", staff_act.bind("fire", m.id)))
 	crew.add_child(staff_well(rows if st.crew.size() > 0 else label("No crew yet: you ring up alone.", MUTED, 12)))
 	var key := VBoxContainer.new()
@@ -2787,7 +2791,7 @@ func show_staff() -> void:
 			["cleaner", "Mops spills and bags trash."], ["guard", "Sees off flyers, mascots, thieves, suits and blackouts."], ["promoter", "Pulls walkers in off the street."]]:
 		roles.add_child(role_plate(r[0]))
 		roles.add_child(role_tag(r[0]))
-		var l := para(r[1], MUTED, 196)
+		var l := para(r[1], MUTED, 330 if narrow else 196)
 		l.add_theme_font_size_override("font_size", 11)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER  # rows share out the well's spare height
@@ -2816,7 +2820,7 @@ func show_staff() -> void:
 				lead.add_child(label("%d/%d" % [have, cap], GREEN if have < cap else MUTED, 11))
 			first = false
 			apps.add_child(lead)
-			member_cells(apps, a, 200)
+			member_cells(apps, a, 200, narrow)
 			var fee := Sim.rnd(a.wage * sim.mods().wage)
 			if have >= cap:
 				for c in apps.get_children().slice(-2):
@@ -2833,7 +2837,10 @@ func show_staff() -> void:
 	right.add_child(label("Applicants today", INK, 15))
 	right.add_child(staff_well(apps))
 	cols.add_child(right)
-	(crew if st.crew.size() <= st.applicants.size() else right).add_child(key)  # under the shorter list
+	if narrow:
+		cols.add_child(key)
+	else:
+		(crew if st.crew.size() <= st.applicants.size() else right).add_child(key)  # under the shorter list
 	v.add_child(keyed(button("Close  [Esc]", close_staff)))
 	open_modal("Staff  ·  %s" % b.name, v, {KEY_ESCAPE: close_staff, KEY_S: close_staff}, "staff")
 
@@ -2917,11 +2924,13 @@ func small_button(text: String, cb: Callable) -> Button:
 
 
 ## A staffer's name and trait (teal for a special, else green if quicker than steady, red if slower), then the wage.
-func member_cells(g: GridContainer, m: Dictionary, w: int) -> void:
+func member_cells(g: GridContainer, m: Dictionary, w: int, fill := false) -> void:
 	var t: Dictionary = Sim.TRAITS[m.trait_id]
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	h.custom_minimum_size.x = w
+	if fill:  # stretches its column so stacked wells line their wages and buttons up at the right
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var n := label(m.name, INK, 12)
 	n.add_theme_font_override("font", bold)
