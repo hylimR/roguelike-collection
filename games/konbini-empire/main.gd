@@ -1542,6 +1542,8 @@ func fit_hud() -> void:
 	dock.reparent(dock_line if narrow else ability_row.get_parent(), false)
 	if modal_kind == "staff":
 		show_staff()
+	elif modal_kind == "intro":
+		show_intro()
 
 
 func close_modal() -> void:
@@ -1555,6 +1557,7 @@ func close_modal() -> void:
 func show_intro() -> void:
 	var b: Dictionary = sim.branches[0]
 	var rv: Dictionary = Sim.RIVALS[b.rival.id]
+	var narrow := news_line.visible  # a portrait screen gets two columns of tiles and no key list, so the card shows full size
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	var vs := HBoxContainer.new()
@@ -1563,9 +1566,9 @@ func show_intro() -> void:
 	vs.add_child(vs_badge(INK))
 	vs.add_child(chip([label(rv.name, Color.WHITE, 15), label("next door", Color(1, 1, 1, 0.85), 11)], Color(rv.color).darkened(0.1)))
 	v.add_child(vs)
-	v.add_child(para("Your first konbini opens in %s, and %s wants your customers. Every sale you make hits its takings; drive it out of business and a bigger chain moves in." % [b.name, rv.name], INK, 560))
+	v.add_child(para("Your first konbini opens in %s, and %s wants your customers. Every sale you make hits its takings; drive it out of business and a bigger chain moves in." % [b.name, rv.name], INK, 416 if narrow else 560))
 	var g := GridContainer.new()
-	g.columns = 3
+	g.columns = 2 if narrow else 3
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 8)
 	for t in [
@@ -1579,6 +1582,7 @@ func show_intro() -> void:
 		g.add_child(intro_tile(t[0], t[1], t[2]))
 	v.add_child(g)
 	var keys := HFlowContainer.new()
+	keys.visible = not narrow
 	keys.custom_minimum_size.x = 560
 	keys.add_theme_constant_override("h_separation", 12)
 	keys.add_theme_constant_override("v_separation", 6)
