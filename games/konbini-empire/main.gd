@@ -31,7 +31,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
-	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["decor", 8],
+	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
 	"r_hq": ["walk", 13], "r_logistics": ["perks", 7], "r_brand": ["perks", 1], "r_academy": ["walk", 10],
 }
 const ROLE_ICON := {"cashier": "TILL", "stocker": "STOCK", "cleaner": "CLEAN", "guard": "GUARD", "promoter": "PROMO"}
@@ -2665,6 +2665,67 @@ func upsell_basket() -> ImageTexture:
 				c = Color("f08a24") if b.y > -2.0 else Color("f6a94a")
 				if absf(b.x) < 1.0 and absf(b.y) < 3.2 or absf(b.y) < 1.0 and absf(b.x) < 3.2:
 					c = Color("fff6d6")
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## MBA Manager's picture, in the sprites' chunky pixels: a graduate's black mortarboard, its gold tassel swinging off
+## the board's corner, perched on a rolled diploma tied in a red ribbon.
+func mortarboard() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if x >= 4 and x <= 32 and y >= 23 and y <= 30:
+				c = Color("f6f1e1") if y < 27 else Color("e2d6b8")  # the rolled diploma
+				if y == 24:
+					c = Color("fffdf6")
+			var e := (p - Vector2(33.5, 27.0)) / Vector2(2.4, 4.4)
+			if e.length() < 1.0:
+				c = Color("efe6cf") if absf(e.length() - 0.5) > 0.2 else Color("c9b98f")  # its end, the roll's curl showing
+			if x >= 15 and x <= 18 and y >= 22 and y <= 31:
+				c = Color("d23a3a") if x < 17 else Color("a82a2a")  # the ribbon round it
+			for t in [[15, -1], [18, 1]]:  # its tails, fanning out below
+				var dx: float = p.x - t[0] - (p.y - 31.0) * 0.5 * t[1]
+				if p.y > 31.0 and p.y < 36.0 and absf(dx) < 1.2:
+					c = Color("d23a3a") if t[1] > 0 else Color("a82a2a")
+			var h := (p - Vector2(20.5, 16.0)) / Vector2(8.5, 7.0)
+			if h.length() < 1.0 and p.y > 12.0 or absf(h.x) < 1.0 and p.y > 12.0 and p.y < 16.0:
+				c = Color("2b303c") if x < 23 else Color("1f232c")  # the cap's crown
+				if h.length() > 0.85 and p.y > 19.0:
+					c = Color("181b22")
+			var b := (p - Vector2(20.0, 11.0)).abs() / Vector2(16.0, 6.0)
+			var b2 := (p - Vector2(20.0, 12.5)).abs() / Vector2(16.0, 6.0)
+			if b2.x + b2.y < 1.0:
+				c = Color("181b22")  # the board's edge
+			if b.x + b.y < 1.0:
+				c = Color("3d4456") if p.y < 11.0 + (p.x - 20.0) * 0.375 else Color("2f3442")
+				if b.x + b.y > 0.86 and p.y < 11.0 and p.x < 20.0:
+					c = Color("5a6378")  # a glint along the far edge
+			var k := p - Vector2(20.0, 11.0)
+			if k.length() < 1.6:
+				c = Color("f2c14e")  # the button
+			if y == 11 and x > 20 and x < 33 or x == 33 and y >= 11 and y < 17:
+				c = Color("f2c14e") if y == 11 else Color("d9a234")  # the cord, over the board and down its corner
+			var f := p - Vector2(33.5, 17.0)
+			if f.y >= 0.0 and f.y < 7.0 and absf(f.x) < 1.0 + f.y * 0.28:
+				c = Color("f2c14e") if f.x < 0.3 else Color("d9a234")  # the tassel
+				if f.y < 1.2:
+					c = Color("b8862a")
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
