@@ -49,6 +49,7 @@ var modal: Control
 var modal_keys := {}
 var modal_kind := ""
 var report := {}  # the night's report on screen, to lay it out again when the screen turns
+var over_prev := 0  # the best score before this run's, so the bankrupt card laid out again still calls a new best
 var best := ConfigFile.new()
 var audio: Audio
 var sound_btn: Button
@@ -1548,6 +1549,8 @@ func fit_hud() -> void:
 		show_intro()
 	elif modal_kind == "report":
 		show_report(report)
+	elif modal_kind == "over":
+		over_card()
 
 
 func close_modal() -> void:
@@ -3286,15 +3289,23 @@ func show_over() -> void:
 	audio.play("bankrupt")
 	var rs: Dictionary = sim.run_stats
 	var score: int = rs.days * 5000 + rs.revenue
-	var prev: int = best.get_value("best", "score", 0)
-	if score > prev:
+	over_prev = best.get_value("best", "score", 0)
+	if score > over_prev:
 		best.set_value("best", "score", score)
 		best.save("user://best.cfg")
+	over_card()
+
+
+func over_card() -> void:
+	var rs: Dictionary = sim.run_stats
+	var score: int = rs.days * 5000 + rs.revenue
+	var prev := over_prev
+	var narrow := news_line.visible  # a portrait screen gets two columns of tiles and the seed over the buttons, so the card shows full size
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(para("Midnight bills of %s bounced. The landlord changed the locks." % yen(sim.summary.bills), RED, 470))
+	v.add_child(para("Midnight bills of %s bounced. The landlord changed the locks." % yen(sim.summary.bills), RED, 400 if narrow else 470))
 	var g := GridContainer.new()
-	g.columns = 3
+	g.columns = 2 if narrow else 3
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 8)
 	for t in [
@@ -3325,7 +3336,11 @@ func show_over() -> void:
 	bl.add_theme_font_override("font", bold)
 	var bc := chip([bl], GREEN if score > prev else LINE)
 	bc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	total.add_child(bc)
+	if narrow:  # under the breakdown, so a long score keeps its size
+		bc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		how.add_child(bc)
+	else:
+		total.add_child(bc)
 	var sv := label(Sim.money(score), RED, 36)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	total.add_child(sv)
@@ -3339,7 +3354,11 @@ func show_over() -> void:
 	h.add_theme_constant_override("separation", 8)
 	var meta := label("Level %d  ·  Seed %s" % [sim.player.level, sim.seed_text], MUTED, 11)
 	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(meta)
+	if narrow:
+		meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(meta)
+	else:
+		h.add_child(meta)
 	var again := func(): new_run(sim.seed_text)
 	var fresh := func(): new_run("")
 	var retry := button("Retry seed  [R]", again)
@@ -3348,6 +3367,9 @@ func show_over() -> void:
 	h.add_child(retry)
 	var on := primary(button("New run  [Space]", fresh))
 	on.custom_minimum_size.x = 300
+	if narrow:
+		on.custom_minimum_size.x = 0
+		on.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(on)
 	v.add_child(h)
 	open_modal("Bankrupt", v, {KEY_SPACE: fresh, KEY_ENTER: fresh, KEY_R: again}, "over", RED)
