@@ -48,6 +48,7 @@ var focused := true
 var modal: Control
 var modal_keys := {}
 var modal_kind := ""
+var report := {}  # the night's report on screen, to lay it out again when the screen turns
 var best := ConfigFile.new()
 var audio: Audio
 var sound_btn: Button
@@ -996,6 +997,7 @@ func drain() -> void:
 		if day_end.bankrupt:
 			show_over()
 		else:
+			audio.play("closing")
 			show_report(day_end.report)
 
 
@@ -1544,6 +1546,8 @@ func fit_hud() -> void:
 		show_staff()
 	elif modal_kind == "intro":
 		show_intro()
+	elif modal_kind == "report":
+		show_report(report)
 
 
 func close_modal() -> void:
@@ -3017,32 +3021,11 @@ func close_staff() -> void:
 
 ## The day's receipt: a table per store on a sunken card, then the till roll from midnight cash to what's left.
 func show_report(r: Dictionary) -> void:
-	audio.play("closing")
+	report = r
+	var narrow := news_line.visible  # a portrait screen gives each store two lines and stacks the totals, so the card shows near full size
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	var g := GridContainer.new()
-	g.columns = 8
-	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 6)
-	for k in 8:
-		var hl := report_cell(["Store", "Sales", "Served", "Lost", "Stock", "Rent+wages", "Net", "Rival"][k].to_upper(), MUTED, 10, k in [0, 7])
-		hl.add_theme_font_override("font", bold)
-		g.add_child(hl)
-	for i in r.rows.size():
-		var row: Dictionary = r.rows[i]
-		var s: Dictionary = row.stats
-		var stock: int = s.restock + s.fines
-		g.add_child(store_cell(i, row))
-		g.add_child(report_cell(yen(s.revenue), INK if s.revenue > 0 else MUTED))
-		g.add_child(report_cell(str(s.customers), INK if s.customers > 0 else MUTED))
-		g.add_child(report_cell(str(s.lost), RED if s.lost > 0 else MUTED))
-		g.add_child(report_cell(yen(-stock) if stock > 0 else "–", INK if stock > 0 else MUTED))
-		g.add_child(report_cell(yen(-row.rent - row.wages) if row.rent + row.wages > 0 else "–", INK if row.rent + row.wages > 0 else MUTED))
-		var net := report_cell(("+" if row.net > 0 else "") + yen(row.net), GREEN if row.net > 0 else (RED if row.net < 0 else MUTED))
-		net.add_theme_font_override("font", bold)
-		g.add_child(net)
-		g.add_child(rival_cell(row))
-	v.add_child(sunken(g))
+	v.add_child(sunken(report_rows(r.rows) if narrow else report_table(r.rows)))
 	var roll := VBoxContainer.new()
 	roll.add_theme_constant_override("separation", 3)
 	roll.add_child(roll_line("Cash at midnight", yen(r.cash_before), INK))
@@ -3064,16 +3047,16 @@ func show_report(r: Dictionary) -> void:
 	left.add_child(dc)
 	left.move_child(dc, 1)
 	roll.add_child(left)
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 16)
+	var foot: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10 if narrow else 16)
 	var till := sunken(roll)
-	till.custom_minimum_size.x = 340
+	till.custom_minimum_size.x = 0 if narrow else 340
 	foot.add_child(till)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 8)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if r.foreclosed != null:
-		side.add_child(para("You ran short: the bank took %s." % r.foreclosed.name, RED, 200))
+		side.add_child(para("You ran short: the bank took %s." % r.foreclosed.name, RED, 380 if narrow else 200))
 	var due := sim.bills_due()
 	var ok: bool = due <= sim.player.cash
 	var bt := stat_tile(picture("perks", 11, 80, Vector2(40, 40)), "Tomorrow's bills", "about %s" % yen(due), "You can pay them." if ok else "Earn %s more by midnight." % yen(due - sim.player.cash), GREEN if ok else RED, GREEN if ok else RED)
@@ -3087,6 +3070,81 @@ func show_report(r: Dictionary) -> void:
 		ui_t = 0.0
 	v.add_child(primary(button("Next day  [Space]", go)))
 	open_modal("Day %d closed" % r.day, v, {KEY_SPACE: go, KEY_ENTER: go}, "report", ORANGE)
+
+
+## A row's figures, each as text and color: sales, served, lost, stock, rent and wages, net.
+func report_figures(row: Dictionary) -> Array:
+	var s: Dictionary = row.stats
+	var stock: int = s.restock + s.fines
+	var bills: int = row.rent + row.wages
+	return [
+		[yen(s.revenue), INK if s.revenue > 0 else MUTED],
+		[str(s.customers), INK if s.customers > 0 else MUTED],
+		[str(s.lost), RED if s.lost > 0 else MUTED],
+		[yen(-stock) if stock > 0 else "–", INK if stock > 0 else MUTED],
+		[yen(-bills) if bills > 0 else "–", INK if bills > 0 else MUTED],
+		[("+" if row.net > 0 else "") + yen(row.net), GREEN if row.net > 0 else (RED if row.net < 0 else MUTED)],
+	]
+
+
+func report_table(rows: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 8
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 6)
+	for k in 8:
+		var hl := report_cell(["Store", "Sales", "Served", "Lost", "Stock", "Rent+wages", "Net", "Rival"][k].to_upper(), MUTED, 10, k in [0, 7])
+		hl.add_theme_font_override("font", bold)
+		g.add_child(hl)
+	for i in rows.size():
+		g.add_child(store_cell(i, rows[i]))
+		var f := report_figures(rows[i])
+		for k in f.size():
+			var c := report_cell(f[k][0], f[k][1])
+			if k == 5:
+				c.add_theme_font_override("font", bold)
+			g.add_child(c)
+		g.add_child(rival_cell(rows[i]))
+	return g
+
+
+## The portrait table: one line of headings, then each store's pill and rival over its figures, set in the headings' columns.
+func report_rows(rows: Array) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	var line := func(cells: Array) -> HBoxContainer:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		h.alignment = BoxContainer.ALIGNMENT_END
+		for k in cells.size():
+			cells[k].custom_minimum_size.x = [64, 46, 40, 62, 58, 70][k]  # room for six-figure yen, so the columns hold their line
+			h.add_child(cells[k])
+		return h
+	var heads := []
+	for t in ["Sales", "Served", "Lost", "Stock", "Bills", "Net"]:
+		var hl := report_cell(t.to_upper(), MUTED, 10)
+		hl.add_theme_font_override("font", bold)
+		heads.append(hl)
+	v.add_child(line.call(heads))
+	for i in rows.size():
+		if i > 0:
+			var rule := ColorRect.new()
+			rule.color = LINE
+			rule.custom_minimum_size.y = 2
+			v.add_child(rule)
+		var top := HBoxContainer.new()
+		top.add_child(store_cell(i, rows[i]))
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(gap)
+		top.add_child(rival_cell(rows[i]))
+		v.add_child(top)
+		var cells := []
+		for f in report_figures(rows[i]):
+			cells.append(report_cell(f[0], f[1]))
+		cells[5].add_theme_font_override("font", bold)
+		v.add_child(line.call(cells))
+	return v
 
 
 func report_cell(text: String, color: Color, px := 12, left := false) -> Label:
