@@ -5145,6 +5145,63 @@ func build_trees() -> void:
 				if not Sim.City.is_water(C, p) and not C.streets.any(func(st): return srect(st, st.from - 2.0, st.to + 2.0, -1.0, st.w + 1.0).has_point(p)):
 					add.call(1 if r.randf() < 0.75 else 0, p, 0.55)
 			s += 10.0
+	# the landfill islands' waterfront promenades: an even row of trees along the strip of paving in from each seawall,
+	# each quay planted with one kind (cherries along about a third), up onto the sidewalk where a road runs along it,
+	# wherever no carriageway, deck, lot, building or tree round a corner stands
+	var boxes := []
+	var near_feet := []  # per island: the footprints, lots and landmark squares standing on it
+	for isl in C.islands:
+		var box := Rect2(isl[0], Vector2.ZERO)
+		for q in isl:
+			box = box.expand(q)
+		boxes.append(box.grow(6.0))
+		near_feet.append([])
+	for bd in Sim.City.buildings():
+		for j in boxes.size():
+			if bd.rect.intersects(boxes[j]):
+				near_feet[j].append(bd.rect.grow(0.5))
+	for rs in C.reserved.values():
+		for q in rs:
+			for j in boxes.size():
+				if q.intersects(boxes[j]):
+					near_feet[j].append(q.grow(0.5))
+	var decks: Array = C.shuto.map(func(sh): return [Sim.City._flat(sh.pts), Sim.City.EXPRESS_W / 2 + 1.0]) + C.ramps.map(func(rp): return [Sim.City._flat(rp.pts), Sim.City.RAMP_W / 2 + 1.0])
+	if C.has("rail"):
+		decks.append([C.rail, Sim.City.RAIL_CLEAR])
+	var SW := Sim.City.SIDEWALK
+	var pr := RandomNumberGenerator.new()  # its own, so the woods below keep their layout
+	pr.seed = 41
+	for j in C.islands.size():
+		var isl: PackedVector2Array = C.islands[j]
+		var box: Rect2 = boxes[j]
+		var feet: Array = near_feet[j]
+		var near_st: Array = C.streets.filter(func(st): return srect(st, st.from, st.to, 0.0, st.w).intersects(box))
+		var segs := []  # [a, b, clearance] of every carriageway and deck crossing the island
+		for ln in C.avenues.map(func(av): return [av.pts, av.w / 2 - SW + 0.6 if av.shuto == "" else av.w / 2 + 1.0]) + decks:
+			var pts: PackedVector2Array = ln[0]
+			for k in pts.size() - 1:
+				if box.grow(ln[1] + 20.0).intersects(Rect2(pts[k], Vector2.ZERO).expand(pts[k + 1])):
+					segs.append([pts[k], pts[k + 1], ln[1]])
+		var planted := []
+		for i in isl.size():
+			var a: Vector2 = isl[i]
+			var e: Vector2 = isl[(i + 1) % isl.size()] - a
+			var n := Vector2(e.y, -e.x).normalized()
+			if not Geometry2D.is_point_in_polygon(a + e / 2 + n * 2.0, isl):
+				n = -n
+			var kind := 2 if pr.randf() < 0.35 else 1
+			var s := 3.5
+			while s < e.length() - 3.5:
+				var p: Vector2 = a + e.normalized() * s + n * 2.6
+				var free: bool = Geometry2D.is_point_in_polygon(p + n * 0.5, isl) and not Sim.City.in_park(C, p)
+				free = free and planted.all(func(q): return q.distance_to(p) > 3.5)
+				free = free and not feet.any(func(f): return f.has_point(p))
+				free = free and not near_st.any(func(st): return srect(st, st.from - 1.0, st.to + 1.0, SW - 0.6, st.w - SW + 0.6).has_point(p))
+				free = free and segs.all(func(sg): return Geometry2D.get_closest_point_to_segment(p, sg[0], sg[1]).distance_to(p) >= sg[2])
+				if free:
+					planted.append(p)
+					add.call(kind, p, pr.randf_range(0.62, 0.7))
+				s += 4.6
 	var b: Rect2 = C.bounds.grow(1300.0)
 	for k in 420:  # woods out in the country, clear of the roads: stands of cedar or broadleaf, crowns touching,
 		# taller toward the middle and ringed by bushes, so each reads as one wood rather than a scatter of trees
