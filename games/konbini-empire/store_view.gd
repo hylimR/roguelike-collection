@@ -3307,6 +3307,17 @@ func build_static() -> void:
 	for fg in farm_grounds:  # the farmsteads' packed gravel yards, and bare soil under the greenhouses
 		gravel.set_color(Color("cdb88e") if fg[1] else Color("8a7056"))
 		rect_quad(gravel, fg[0], -0.15, 0.0, false, 0.0625)
+	# the houses and shops lining a radial road out past the last block each stand in a plot running in under the
+	# road's edge, homes in a gravel yard like the farmsteads' and the rest on a concrete forecourt, a hair under the
+	# blocks' ground where they touch
+	for bd in Sim.City.buildings():
+		if Sim.City.nearest(C, bd.center)[1] < Sim.City.URBAN - 20.0 or C.blocks.any(func(bl): return bl.rect.grow(0.5).encloses(bd.rect)) \
+				or C.islands.any(func(isl): return Geometry2D.is_point_in_polygon(bd.center, isl)):
+			continue
+		var home: bool = bd.style in [Sim.City.HOUSE, Sim.City.WOOD]
+		var gs: SurfaceTool = gravel if home else paved
+		gs.set_color(Color("cdb88e") if home else Color("d6cdbb"))
+		poly_fill(gs, Sim.City._corners(bd.center, bd.size + Vector2(5.0, 5.0), bd.angle), -0.152, 0.0625 if home else 0.25)
 	commit([paved, gravel], city)
 	var sea_tex := speckle([SEA, SEA.lightened(0.08), SEA.darkened(0.08), SEA.lightened(0.16)])
 	var sea := mat(Color.WHITE, sea_tex)
