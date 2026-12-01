@@ -3014,7 +3014,7 @@ func show_staff() -> void:
 			["cleaner", "Mops spills and bags trash."], ["guard", "Sees off flyers, mascots, thieves, suits and blackouts."], ["promoter", "Pulls walkers in off the street."]]:
 		roles.add_child(role_plate(r[0]))
 		roles.add_child(role_tag(r[0]))
-		var l := para(r[1], MUTED, 330 if narrow else 196)
+		var l := para(r[1], MUTED, 260 if narrow else 196)
 		l.add_theme_font_size_override("font_size", 11)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER  # rows share out the well's spare height
@@ -3043,7 +3043,7 @@ func show_staff() -> void:
 				lead.add_child(label("%d/%d" % [have, cap], GREEN if have < cap else MUTED, 11))
 			first = false
 			apps.add_child(lead)
-			member_cells(apps, a, 200, narrow)
+			member_cells(apps, a, 150 if narrow else 200, narrow)
 			var fee := Sim.rnd(a.wage * sim.mods().wage)
 			if have >= cap:
 				for c in apps.get_children().slice(-2):
@@ -3147,8 +3147,12 @@ func small_button(text: String, cb: Callable) -> Button:
 
 
 ## A staffer's name and trait (teal for a special, else green if quicker than steady, red if slower), then the wage.
+## Stacked (`fill`, a portrait screen), a special's note drops to a line under the name, so the column fits the card.
 func member_cells(g: GridContainer, m: Dictionary, w: int, fill := false) -> void:
 	var t: Dictionary = Sim.TRAITS[m.trait_id]
+	var tone: Color = BLUE if t.has("desc") else (GREEN if t.speed > 1.0 else (RED if t.speed < 1.0 else MUTED))
+	var full: String = t.name + ((" · " + t.desc) if t.has("desc") else "")
+	var below := fill and t.has("desc")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	h.custom_minimum_size.x = w
@@ -3158,13 +3162,22 @@ func member_cells(g: GridContainer, m: Dictionary, w: int, fill := false) -> voi
 	var n := label(m.name, INK, 12)
 	n.add_theme_font_override("font", bold)
 	h.add_child(n)
-	var tl := label(t.name + ((" · " + t.desc) if t.has("desc") else ""), BLUE if t.has("desc") else (GREEN if t.speed > 1.0 else (RED if t.speed < 1.0 else MUTED)), 11)
+	var tl := label(t.name if below else full, tone, 11)
 	tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tl.tooltip_text = tl.text
+	tl.tooltip_text = full
 	tl.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(tl)
-	g.add_child(h)
+	if below:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", -3)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		v.add_child(h)
+		v.add_child(label(t.desc, tone, 10))
+		g.add_child(v)
+	else:
+		g.add_child(h)
 	var wl := label("%s/day" % yen(Sim.rnd(m.wage * sim.mods().wage)), MUTED, 11)
 	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
