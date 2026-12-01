@@ -32,7 +32,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
 	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
-	"r_hq": ["walk", 13], "r_logistics": ["perks", 7], "r_brand": ["perks", 1], "r_academy": ["walk", 10],
+	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["perks", 1], "r_academy": ["walk", 10],
 }
 const ROLE_ICON := {"cashier": "TILL", "stocker": "STOCK", "cleaner": "CLEAN", "guard": "GUARD", "promoter": "PROMO"}
 const ROLE_COLOR := {"cashier": Color("e98a1d"), "stocker": Color("3f9e4a"), "cleaner": Color("3a9bd9"), "guard": Color("7a68c8"), "promoter": Color("e0609a")}
@@ -2771,6 +2771,63 @@ func mortarboard() -> ImageTexture:
 				c = Color("f2c14e") if f.x < 0.3 else Color("d9a234")  # the tassel
 				if f.y < 1.2:
 					c = Color("b8862a")
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Central Warehouse's picture, in the sprites' chunky pixels: a ribbed shed banded in your shop's stripes, its roller
+## shutter run up over cartons stacked on a pallet, and a green arrow dropping beside it for the cheaper restock.
+func warehouse() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			var gable := 6.0 + absf(p.x - 16.5) * 0.6
+			if x >= 2 and x <= 30 and y <= 35 and p.y > gable:
+				c = Color("e9ece6") if x < 25 else Color("d3d8d2")  # the walls, the far bay in shade
+				if x % 3 == 0:
+					c = c.darkened(0.08)  # the cladding's ribs
+				if y == 18 or y == 19:
+					c = Color("f08a24") if y == 18 else Color("2f9e5a")
+				var v := (p - Vector2(16.5, 12.5)) / Vector2(2.6, 2.0)
+				if v.length() < 1.0:
+					c = Color("8a949c") if y % 2 == 0 else Color("5f686f")  # the louvred vent
+			var g := p.y - gable
+			if g > -2.6 and g <= 0.0 and p.x > 1.0 and p.x < 32.0:
+				c = Color("5f7686") if p.x < 16.5 else Color("4a5e6c")  # the roof's two slopes
+				if g < -1.8 and p.x < 16.0:
+					c = Color("8aa0ae")
+			if x >= 8 and x <= 24 and y >= 22 and y <= 35:
+				c = Color("4a4038") if x < 22 else Color("3a322c")  # the open loading bay
+				if y <= 24:
+					c = Color("b4bcc2") if y % 2 == 0 else Color("8f989f")  # the shutter rolled up
+				elif y == 25:
+					c = Color("6d767c")
+				elif y == 35:
+					c = Color("9a6b3c") if x % 3 != 0 else Color("6e4a28")  # the pallet's slats
+			for b in [[10, 30, 5], [16, 30, 5], [13, 26, 4]]:
+				var q := Vector2i(x - b[0], y - b[1])
+				if q.x >= 0 and q.x <= 5 and q.y >= 0 and q.y < b[2]:
+					c = Color("e0ad66") if q.y == 0 else (Color("b98544") if q.x == 5 else Color("d29a52"))  # the cartons
+					if q.x == 2 and q.y > 0:
+						c = Color("f0d6a0")  # their tape
+			var a := p - Vector2(35.5, 1.0)
+			if absf(a.x) < 1.0 and a.y > 0.0 and a.y < 6.0 or a.y >= 6.0 and absf(a.x) < (11.0 - a.y) * 0.75:
+				c = Color("3fbf6e") if a.x < 0.0 else Color("2f9e5a")  # the cost coming down
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
