@@ -1551,6 +1551,8 @@ func fit_hud() -> void:
 		show_report(report)
 	elif modal_kind == "over":
 		over_card()
+	elif modal_kind == "choice":
+		show_choice()
 
 
 func close_modal() -> void:
@@ -1655,7 +1657,8 @@ func show_choice() -> void:
 	if sim.choice == null:
 		return
 	var c: Dictionary = sim.choice
-	var h := HBoxContainer.new()
+	var narrow := news_line.visible  # a portrait screen stacks the cards, each laid out across, so they show full size
+	var h: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var keys := {}
 	for i in c.options.size():
@@ -1663,22 +1666,34 @@ func show_choice() -> void:
 		var rarity: String = "" if c.source == "listing" else Sim.UPGRADES[c.options[i]].rarity
 		card.add_theme_stylebox_override("panel", card_frame(DISTRICT_COLOR[c.options[i].district] if rarity == "" else RARITY_COLOR[rarity], rarity != "" and rarity != "common"))
 		var col := VBoxContainer.new()
-		col.custom_minimum_size = Vector2(250 if c.source == "listing" else 190, 0)  # room for the longest pair of listing tags
+		col.custom_minimum_size = Vector2(376 if narrow else 250 if c.source == "listing" else 190, 0)  # room for the longest pair of listing tags
 		col.add_theme_constant_override("separation", 6)
-		card.add_child(col)
+		if narrow and c.source != "listing":
+			var across := HBoxContainer.new()
+			across.add_theme_constant_override("separation", 12)
+			var side := VBoxContainer.new()
+			side.custom_minimum_size.x = 130
+			side.add_theme_constant_override("separation", 6)
+			across.add_child(side)
+			col.custom_minimum_size.x = 234
+			across.add_child(col)
+			card.add_child(across)
+		else:
+			card.add_child(col)
 		if c.source == "listing":
-			listing_card(col, c.options[i])
+			listing_card(col, c.options[i], narrow)
 		else:
 			var u: Dictionary = Sim.UPGRADES[c.options[i]]
 			var pips := label("★".repeat(RARITY_COLOR.keys().find(u.rarity) + 1), Color(1, 1, 1, 0.9), 11)
 			var r := chip([label(u.rarity.capitalize(), Color.WHITE, 11), pips], RARITY_COLOR[u.rarity])
 			(r.get_child(0) as HBoxContainer).add_theme_constant_override("separation", 4)
 			r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			col.add_child(r)
-			col.add_child(card_picture(c.options[i], u))
+			var side: VBoxContainer = col.get_parent().get_child(0) if narrow else col
+			side.add_child(r)
+			side.add_child(card_picture(c.options[i], u))
 			col.add_child(label(u.name, INK, 16))
 			var n: int = (sim.branches[sim.active].store.taken if c.source == "expansion" else sim.player.taken).get(c.options[i], 0)
-			col.add_child(para(u.desc + ("" if n == 0 else "  (have %d)" % n), MUTED, 190))
+			col.add_child(para(u.desc + ("" if n == 0 else "  (have %d)" % n), MUTED, 234 if narrow else 190))
 		var take := func(): pick(c.options[i] if c.source != "listing" else i)
 		var b := button("Take  [%d]" % (i + 1), take)
 		if c.source == "listing":
@@ -1707,8 +1722,9 @@ func show_choice() -> void:
 			title = "New store"
 			v.add_child(label("Three lots on offer. Cash %s; bills tonight %s." % [yen(sim.player.cash), yen(sim.bills_due())], MUTED))
 	v.add_child(h)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row: Container = HFlowContainer.new() if narrow else HBoxContainer.new()  # a portrait card wraps its buttons, each line filled, rather than widen
+	for k in (["h_separation", "v_separation"] if narrow else ["separation"]):
+		row.add_theme_constant_override(k, 8)
 	var rc := sim.reroll_cost()
 	var spare: int = sim.player.cash - (c.cost if c.source == "expansion" else 0)
 	var rr := button("Reroll %s  [R]" % yen(rc), reroll)
@@ -1718,30 +1734,31 @@ func show_choice() -> void:
 		row.add_child(keyed(button("See on map  [M]", see_listings)))
 		keys[KEY_M] = see_listings
 	row.add_child(keyed(button("Later  [Esc]", later)))
+	for b in row.get_children() if narrow else []:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
 	keys[KEY_R] = reroll
 	keys[KEY_ESCAPE] = later
 	open_modal(title, v, keys, "choice", {"reward": RARITY_COLOR.legendary, "expansion": Color("5aae55"), "listing": Color("4a9fdc")}.get(c.source, MINT))
 
 
-func listing_card(v: VBoxContainer, L: Dictionary) -> void:
+## A portrait card sets the lot's name, tags and rival beside its picture, and who buys what beside the figures.
+func listing_card(v: VBoxContainer, L: Dictionary, narrow := false) -> void:
 	var tokyo: String = sim.districts[sim.lots[L.lot].block].name
 	var d: Dictionary = Sim.DISTRICTS[L.district]
 	var q: Dictionary = Sim.QUIRKS[L.quirk]
 	var rv: Dictionary = Sim.RIVALS[L.rival]
-	v.add_child(lot_picture(L))
-	v.add_child(label(tokyo, INK, 16))
-	var kinds := HBoxContainer.new()
-	kinds.add_theme_constant_override("separation", 6)
+	var pic := lot_picture(L)
+	var kinds: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+	kinds.add_theme_constant_override("separation", 5 if narrow else 6)
 	kinds.add_child(chip([label(d.name, Color.WHITE, 11)], DISTRICT_COLOR[L.district]))
 	kinds.add_child(chip([label(q.name, INK, 11)], GROUND))
-	v.add_child(kinds)
 	var traffic: float = d.traffic * q.get("traffic", 1.0)
 	var stats := VBoxContainer.new()
 	stats.add_theme_constant_override("separation", 0)
 	stats.add_child(roll_line("Foot traffic", "x%.2f" % traffic, GREEN if traffic > 1.0 else INK))
 	stats.add_child(roll_line("Rent a night", "about " + yen(Sim.rnd(d.rent * q.get("rent", 1.0))), INK))
-	v.add_child(sunken(stats))
+	var figures := sunken(stats)
 	var buys := HBoxContainer.new()  # always a row of the icons' height, so every card's rival sits on one line
 	buys.add_theme_constant_override("separation", 2)
 	buys.custom_minimum_size.y = 30
@@ -1755,9 +1772,34 @@ func listing_card(v: VBoxContainer, L: Dictionary) -> void:
 		buys.add_child(label("a bit of everything", INK))
 	for c in buys.get_children():
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	v.add_child(buys)
 	var rival := chip([label(rv.name, Color.WHITE, 12), label("Tier %d" % L.tier, Color(1, 1, 1, 0.8), 11)], Color(rv.color).darkened(0.1))
 	rival.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if narrow:
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 12)
+		pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(pic)
+		kinds.alignment = BoxContainer.ALIGNMENT_CENTER
+		kinds.add_child(label(tokyo, INK, 16))
+		kinds.move_child(kinds.get_child(2), 0)
+		kinds.add_child(rival)
+		for c in kinds.get_children():
+			c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		top.add_child(kinds)
+		v.add_child(top)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		figures.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(figures)
+		buys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(buys)
+		v.add_child(row)
+		return
+	v.add_child(pic)
+	v.add_child(label(tokyo, INK, 16))
+	v.add_child(kinds)
+	v.add_child(figures)
+	v.add_child(buys)
 	var next := HBoxContainer.new()
 	next.add_theme_constant_override("separation", 8)
 	next.add_child(label("Next door", MUTED))
