@@ -1,6 +1,6 @@
 # Konbini Empire
 
-Run konbini across Tokyo in real time, each one in a street fight with the rival chain next door. Every day runs from 06:00 to midnight, and two and a half minutes at 1x. Passers-by walk the street, and those after something you stock pick your shop or the rival's by how appealing each is. Customers take an item off the shelf, queue at the till, and pay when a cashier, or you, rings them up. Every sale also hits the rival's takings (its HP). Each rival customer heals it. Drive it to zero and it closes for good; two days later a tougher chain moves in.
+Run konbini across Tokyo in real time, each one in a street fight with the rival chain next door. Every day runs from 06:00 to midnight, and two and a half minutes at 1x. Passers-by walk the street, stepping aside to pass shoulder to shoulder when they meet or overtake on a sidewalk, and those after something you stock pick your shop or the rival's by how appealing each is. Customers take an item off the shelf, queue at the till, and pay when a cashier, or you, rings them up. Every sale also hits the rival's takings (its HP). Each rival customer heals it. Drive it to zero and it closes for good; two days later a tougher chain moves in.
 
 The rival fights back. It warns a few seconds ahead, then launches an attack:
 

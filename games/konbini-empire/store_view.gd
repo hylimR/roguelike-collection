@@ -15,6 +15,7 @@ const Sim := preload("res://sim.gd")
 const PERSON_PX := 0.017
 const STRIDE := 2.2  # walk frames per unit walked (art/walk.png: column 0 stands, 1-4 walk)
 const MAX_FPS := 11.0
+const SIDESTEP_GAP := 0.75  # how far apart across a sidewalk two passing walkers keep (m)
 const ITEM_PX := 0.007
 const DECOR_PX := 0.014
 const OUTDOOR_PX := 0.03
@@ -10983,6 +10984,7 @@ func sync_actors(delta: float) -> void:
 			turn_to(e.node, Vector2(a.x, a.z), Sim.world(Sim.REGISTERS[a.register].pos))
 		# a fixed sideways step per walker, so a group through the door walks abreast instead of stacked
 		e.node.position += Vector3(a.cross_j * 0.25, 0, (a.lane - 0.5) * 0.5)
+	sidestep(delta)
 	drop_missing(agent_nodes, seen)
 	seen = {}
 	for t in branch.threats:
@@ -11108,6 +11110,59 @@ func breaker_board(mi: MeshInstance3D) -> void:
 	glow.position = Vector3(0, 0.43, 0.12)
 	mi.add_child(glow)
 	breaker_lamp = [lamp, glow]
+
+
+## Walkers on the same sidewalk who are about to meet, overtake or cross each other's path step aside, eased in and
+## back out, so they pass shoulder to shoulder instead of walking through each other. Only the sprites move; the sim
+## keeps its paths.
+func sidestep(delta: float) -> void:
+	var on_walk := []
+	for a in branch.agents:
+		var e: Dictionary = agent_nodes[a.id]
+		if not e.has("dodge"):
+			e.dodge = Vector2.ZERO
+		e.push = Vector2.ZERO
+		if e.node.visible and not a.inside and absf(absf(a.z) - 5.4) <= 1.5:
+			on_walk.append(a)
+	for i in on_walk.size():
+		var a: Dictionary = on_walk[i]
+		var ea: Dictionary = agent_nodes[a.id]
+		var pa := Vector2(ea.node.position.x, ea.node.position.z)
+		var va: Vector2 = Vector2.from_angle(a.heading) * a.speed if a.moving else Vector2.ZERO
+		for j in range(i + 1, on_walk.size()):
+			var b: Dictionary = on_walk[j]
+			var eb: Dictionary = agent_nodes[b.id]
+			var d := Vector2(eb.node.position.x, eb.node.position.z) - pa
+			if signf(a.z) != signf(b.z) or d.length_squared() >= 3.24:
+				continue
+			var rv: Vector2 = (Vector2.from_angle(b.heading) * b.speed if b.moving else Vector2.ZERO) - va
+			# step apart across the line they close along; standing or keeping pace, just apart
+			var n := d.normalized() if rv.length_squared() < 0.01 else rv.normalized().orthogonal()
+			if n == Vector2.ZERO:
+				n = Vector2(0, 1)
+			var perp := d.dot(n)
+			if absf(perp) < 0.01:
+				perp = 0.0
+				n = n if a.id < b.id else -n
+			elif perp < 0.0:
+				perp = -perp
+				n = -n
+			if perp >= SIDESTEP_GAP:
+				continue
+			var along := absf(d.dot(rv.normalized())) if rv.length_squared() >= 0.01 else 0.0
+			var reach := 1.8 if d.dot(rv) < 0.0 else 0.7  # look further ahead when closing in than when parting
+			var o := n * (SIDESTEP_GAP - perp) * clampf((reach - along) / (reach - 0.5), 0.0, 1.0) * 0.5
+			ea.push -= o
+			eb.push += o
+	for a in branch.agents:
+		var e: Dictionary = agent_nodes[a.id]
+		var p: Vector3 = e.node.position
+		var target := Vector2.ZERO
+		if absf(absf(p.z) - 5.4) <= 1.5:  # stay between the shopfronts and the curb
+			target = e.push.limit_length(0.6)
+			target.y = clampf(target.y, 3.9 - p.z, 6.9 - p.z) if p.z > 0.0 else clampf(target.y, -6.9 - p.z, -3.9 - p.z)
+		e.dodge = e.dodge.move_toward(target, delta * 2.0)
+		e.node.position = p + Vector3(e.dodge.x, 0, e.dodge.y)
 
 
 ## Turns a standing sprite's profile toward a spot, in screen terms (the art faces screen-right).
