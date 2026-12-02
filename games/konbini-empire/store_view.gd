@@ -12175,6 +12175,11 @@ func draw_city_marks(font: Font) -> void:
 		var px := 11 if d.type == "hub" else 9
 		var w := bf.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var asc := bf.get_ascent(px)
+		# a name cut by the screen's side slides in to show whole, while its district's centre is still on screen
+		var shift := clampf(at.x, w / 2 + 9, size.x - w / 2 - 9) - at.x
+		if absf(shift) > w / 2 + 5 or at.y < asc + 5 or at.y > size.y - 5:
+			continue
+		at.x += shift
 		var r := Rect2(at.x - w / 2 - 5, at.y - asc - 1, w + 10, asc + bf.get_descent(px) + 2)
 		if not room_for.call(r.grow(1)):
 			continue
