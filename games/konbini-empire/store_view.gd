@@ -575,7 +575,7 @@ varying flat float rseed;
 varying flat vec2 viewl;  // run along the roof (local x, z) toward the camera per metre of height
 varying flat float square;  // set square to the world, as the city's rooftop kit boxes are
 const vec3 ACCENT[8] = vec3[8](vec3(0.89, 0.25, 0.22), vec3(0.96, 0.56, 0.16), vec3(0.98, 0.82, 0.25), vec3(0.24, 0.68, 0.36), vec3(0.22, 0.5, 0.86), vec3(0.6, 0.34, 0.8), vec3(0.95, 0.45, 0.65), vec3(0.2, 0.72, 0.74));
-const vec3 FLOOR[4] = vec3[4](vec3(0.6, 0.46, 0.33), vec3(0.8, 0.77, 0.5), vec3(0.64, 0.7, 0.66), vec3(0.8, 0.76, 0.66));  // boards, tatami, painted concrete, tile
+const vec3 FLOOR[5] = vec3[5](vec3(0.6, 0.46, 0.33), vec3(0.8, 0.77, 0.5), vec3(0.64, 0.7, 0.66), vec3(0.8, 0.76, 0.66), vec3(0.34, 0.37, 0.43));  // boards, tatami, painted concrete, tile, carpet
 const vec3 ROOF[8] = vec3[8](FLAT_ROOFS);  // Sim.City.FLAT_ROOFS
 
 void vertex() {
@@ -718,10 +718,11 @@ void fragment() {
 				}
 				vec2 rc = fp / bay;
 				float r = fract(sin(dot(floor(rc) + seed * 37.0, vec2(12.9898, 78.233))) * 43758.5453);
-				int k = int(r * 4.0);
-				vec2 cell = k == 0 ? vec2(0.0, 4.0) : (k == 1 ? vec2(1.1, 0.55) : (k == 2 ? vec2(0.42) : vec2(3.3)));
+				// a glass, concrete or stone block is offices, a warehouse mostly storerooms, the rest homes
+				int k = style == 0.0 || style == 1.0 || style == 8.0 ? (r < 0.85 ? 4 : 2) : (style == 7.0 ? (r < 0.7 ? 2 : 4) : int(r * 4.0));
+				vec2 cell = k == 0 ? vec2(0.0, 4.0) : (k == 1 ? vec2(1.1, 0.55) : (k == 2 ? vec2(0.42) : (k == 3 ? vec2(3.3) : vec2(2.0))));
 				vec2 g = fract(fp * cell);
-				float seam = min(k == 0 ? 1.0 : min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)) < (k == 2 ? 0.012 : 0.07) ? (k == 2 ? 0.8 : 0.84) : 1.0;
+				float seam = min(k == 0 ? 1.0 : min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)) < (k == 2 ? 0.012 : (k == 4 ? 0.04 : 0.07)) ? (k == 2 ? 0.8 : (k == 4 ? 0.93 : 0.84)) : 1.0;
 				// laid piece by piece: boards a shade apart and staggered at their butt joints, tatami (see tatami()), concrete painted, worn in patches between saw cuts
 				// every 2.4 m, the kitchen's 30 cm tiles cream and buff in a check, each a shade off
 				vec2 pc = floor(fp * cell);
@@ -736,12 +737,14 @@ void fragment() {
 					vec2 cf = smoothstep(0.0, 1.0, fract(cp));
 					vec4 h = fract(sin(vec4(dot(ci, vec2(12.9898, 78.233)), dot(ci + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(ci + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(ci + 1.0, vec2(12.9898, 78.233)))) * 43758.5453);
 					seam *= 0.91 + 0.14 * mix(mix(h.x, h.y, cf.x), mix(h.z, h.w, cf.x), cf.y);
+				} else if (k == 4) {  // carpet tiles laid quarter-turned, so the pile catches the light a tile at a time
+					seam *= (0.98 + 0.03 * ph) * (mod(pc.x + pc.y, 2.0) < 0.5 ? 1.03 : 0.96);
 				} else {
 					seam *= (0.96 + 0.06 * ph) * (mod(pc.x + pc.y, 2.0) < 0.5 ? 1.04 : 0.92);
 				}
 				vec3 fl = FLOOR[k] * seam;
-				// furnished to suit the floor: a piece against one wall (sofa, futon, steel racking, a kitchen counter)
-				// and one in the room (a rug, a low table, boxes, a dining table), the standing ones shadowed off the sun
+				// furnished to suit the floor: a piece against one wall (sofa, futon, steel racking, a kitchen counter, cabinets)
+				// and one in the room (a rug, a low table, boxes, a dining table, desks), the standing ones shadowed off the sun
 				vec2 o = floor(rc) * bay;
 				vec2 lo = max(o + 0.09, vec2(0.3));
 				vec2 hi = min(o + bay - 0.09, info.xz - 0.3);
@@ -756,13 +759,27 @@ void fragment() {
 				}
 				int side = int(fract(r * 7.13) * 4.0);
 				float run = room[side / 2 == 0 ? 1 : 0] * (0.45 + 0.25 * fract(r * 3.71));
-				float deep = k == 0 ? 0.85 : 0.55;
+				float deep = k == 0 ? 0.85 : (k == 4 ? 0.45 : 0.55);
 				vec2 ha = side / 2 == 0 ? vec2(deep, run) * 0.5 : vec2(run, deep) * 0.5;
 				vec2 ca = mid + (side / 2 == 0 ? vec2((room.x * 0.5 - ha.x) * (side == 0 ? -1.0 : 1.0), 0.0) : vec2(0.0, (room.y * 0.5 - ha.y) * (side == 2 ? -1.0 : 1.0)));
 				vec2 hb = min(room * (k == 0 ? vec2(0.24, 0.22) : (k == 2 ? vec2(0.18, 0.15) : vec2(0.15, 0.12))) + 0.05, vec2(0.75));
 				vec2 cb = mid + (vec2(fract(r * 5.3), fract(r * 9.7)) - 0.5) * 0.25 * room + (ca - mid) * (k == 0 ? 0.25 : -0.15);  // a rug runs under the sofa's front
-				vec3 ACol[4] = vec3[4](mix(ACCENT[(pick + 4) % 8], vec3(0.4), 0.35), vec3(0.93, 0.9, 0.84), vec3(0.6, 0.65, 0.7), vec3(0.9, 0.9, 0.87));
-				vec3 BCol[4] = vec3[4](mix(ACCENT[(pick + int(r * 5.0) + 1) % 8], fl, 0.35), vec3(0.42, 0.27, 0.17), vec3(0.77, 0.6, 0.4), vec3(0.74, 0.56, 0.36));
+				// an office's desks stand in a bank down the room's long way, clear of the cabinets and with room for chairs
+				// round it: facing in pairs a desk to each chair, or in one in five rooms a meeting table with chairs closer set
+				bool meet = fract(r * 17.0) >= 0.8;
+				vec2 lng = vec2(1.0, 0.0);
+				float dl = 1.0;
+				if (k == 4) {
+					vec2 wn = side / 2 == 0 ? vec2(side == 0 ? -1.0 : 1.0, 0.0) : vec2(0.0, side == 2 ? -1.0 : 1.0);
+					vec2 fr = room - abs(wn) * (deep + 0.1);
+					cb = mid - wn * (deep + 0.1) * 0.5;
+					lng = fr.x >= fr.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+					float hl = max(dot(fr, lng) * 0.5 - 0.4, 0.4);
+					hb = lng * hl + lng.yx * clamp(dot(fr, lng.yx) * 0.5 - 0.62, meet ? 0.35 : 0.3, meet ? 0.45 : 0.6);
+					dl = 2.0 * hl / max(1.0, floor(2.0 * hl / (meet ? 0.7 : 1.2) + 0.5));
+				}
+				vec3 ACol[5] = vec3[5](mix(ACCENT[(pick + 4) % 8], vec3(0.4), 0.35), vec3(0.93, 0.9, 0.84), vec3(0.6, 0.65, 0.7), vec3(0.9, 0.9, 0.87), vec3(0.8, 0.81, 0.83));
+				vec3 BCol[5] = vec3[5](mix(ACCENT[(pick + int(r * 5.0) + 1) % 8], fl, 0.35), vec3(0.42, 0.27, 0.17), vec3(0.77, 0.6, 0.4), vec3(0.74, 0.56, 0.36), meet ? vec3(0.74, 0.6, 0.44) : vec3(0.92, 0.91, 0.88));
 				float ta = k == 1 ? 0.12 : (k == 0 ? 0.45 : 0.35);  // how far each casts its shadow: a futon barely, a sofa's back far
 				float tb = k == 0 ? 0.0 : 0.25;  // a rug casts none
 				vec2 da = abs(fp - ca) - ha;
@@ -770,7 +787,7 @@ void fragment() {
 				vec2 sa = abs(fp + sunl * ta - ca) - ha;
 				vec2 sb = abs(fp + sunl * tb - cb) - hb;
 				float ina = max(da.x, da.y);
-				float inb = k == 2 || fract(r * 17.0) < 0.8 ? max(db.x, db.y) : 1.0;
+				float inb = k == 2 || k == 4 || fract(r * 17.0) < 0.8 ? max(db.x, db.y) : 1.0;
 				// a living room's TV board against the wall facing the sofa
 				vec2 tw = side / 2 == 0 ? vec2(side == 0 ? -1.0 : 1.0, 0.0) : vec2(0.0, side == 2 ? -1.0 : 1.0);
 				vec2 tp = abs(tw.yx);
@@ -838,6 +855,21 @@ void fragment() {
 						}
 					}
 				}
+				if (k == 4 && inb > 0.0) {  // an office chair at each place, pushed out from it a little, its back to the aisle
+					vec2 lq = vec2(dot(fp - cb, lng), dot(fp - cb, lng.yx));
+					float hl = dot(hb, lng);
+					float hw = dot(hb, lng.yx);
+					float ci = clamp(floor((lq.x + hl) / dl), 0.0, floor(2.0 * hl / dl + 0.5) - 1.0);
+					float ch = fract(sin(dot(vec2(ci, sign(lq.y)) + r * 71.0, vec2(12.9898, 78.233))) * 43758.5453);
+					vec2 cq = lq - vec2(-hl + (ci + 0.5) * dl + (ch - 0.5) * 0.16, sign(lq.y) * (hw + 0.26 + 0.12 * fract(ch * 7.0)));
+					vec2 cs = vec2(dot(sunl, lng), dot(sunl, lng.yx));
+					vec2 sq = cq + cs * 0.1;
+					float cd = length(max(abs(cq) - 0.09, 0.0)) - 0.09;
+					float cbk = cq.y * sign(lq.y);  // out from the desk
+					fl *= cd > 0.0 && length(max(abs(sq) - 0.09, 0.0)) < 0.09 ? 0.72 : 1.0;
+					vec3 seat = meet ? vec3(0.62, 0.3, 0.26) : vec3(0.2, 0.21, 0.25);
+					fl = cd < 0.0 ? (cbk > 0.11 ? seat * (cbk > 0.15 ? 0.75 : 1.6) : seat * (cd > -0.02 ? (dot(cq, cs) > 0.0 ? 1.5 : 0.8) : 1.15)) : fl;
+				}
 				if (k == 0 && fract(r * 17.0) < 0.8 && inb > 0.0) {  // a fringe of cream threads off each short end of the rug
 					vec2 fc = fp - cb;
 					bool lx = hb.x >= hb.y;
@@ -881,6 +913,43 @@ void fragment() {
 						vec2 d2 = abs(tc - c2) - h2;
 						vec2 s2 = abs(tc + sunl * 0.12 - c2) - h2;
 						fl = max(d2.x, d2.y) < 0.0 ? carton(tc - c2, h2, BCol[2] * 1.06, sunl, fract(r * 43.0)) : carton(tc, hb, BCol[2], sunl, fract(r * 47.0)) * (max(s2.x, s2.y) < 0.0 ? 0.78 : 1.0);
+					} else if (k == 4) {  // the desks: white tops butted end to end round a fabric screen, a monitor, keyboard and mouse
+						// at each place, papers or a mug on some; a meeting table in pale oak with a phone at its middle
+						vec2 lq = vec2(dot(fp - cb, lng), dot(fp - cb, lng.yx));
+						vec2 sl = vec2(dot(sunl, lng), dot(sunl, lng.yx));
+						float hl = dot(hb, lng);
+						float hw = dot(hb, lng.yx);
+						vec2 en = db.x > db.y ? vec2(sign(fp.x - cb.x), 0.0) : vec2(0.0, sign(fp.y - cb.y));
+						float ci = floor((lq.x + hl) / dl);
+						float u = lq.x + hl - (ci + 0.5) * dl;
+						float v = abs(lq.y);
+						float dh = fract(sin(dot(vec2(ci, sign(lq.y)) + r * 71.0, vec2(12.9898, 78.233))) * 43758.5453);
+						vec2 ls = vec2(sl.x, sl.y * sign(lq.y));
+						if (inb > -0.035) {
+							fl *= dot(en, sunl) > 0.0 ? 1.08 : 0.7;
+						} else if (meet) {
+							fl *= 0.94 + 0.08 * fract(lq.y * 9.0 + 0.3 * sin(lq.x * 2.4 + r * 40.0));
+							float pq = length(lq);
+							fl = pq < 0.08 ? vec3(0.18, 0.19, 0.21) * (pq < 0.02 ? 2.2 : 1.0) : (length(lq + sl * 0.03) < 0.08 ? fl * 0.75 : fl);
+							vec2 pa = vec2(u, v - hw * 0.55);
+							fl = fract(dh * 5.0) < 0.5 && abs(pa.x) < 0.08 && abs(pa.y) < 0.11 ? vec3(0.96, 0.96, 0.94) * (abs(pa.y + 0.08) < 0.006 ? 0.8 : 1.0) : fl;
+						} else {
+							fl *= abs(abs(u) - dl * 0.5) < 0.012 ? 0.84 : 1.0;
+							vec2 mo = vec2(u, v - 0.115);
+							vec2 kb = vec2(u, v - (hw - 0.22));
+							vec2 ms = vec2(u - 0.27, v - (hw - 0.21));
+							bool shd = max(abs(mo.x + ls.x * 0.12) / 0.23, abs(mo.y + ls.y * 0.12) / 0.03) < 1.0 || length(ms + ls * 0.03) < 0.035;
+							fl *= shd ? 0.8 : 1.0;
+							fl = abs(kb.x) < 0.18 && abs(kb.y) < 0.06 ? vec3(0.8, 0.81, 0.84) * (fract(kb.x * 30.0) < 0.3 || fract(kb.y * 30.0) < 0.3 ? 0.9 : 1.04) : fl;
+							fl = length(ms) < 0.032 ? vec3(0.78, 0.8, 0.83) * (length(ms - ls * 0.012) < 0.016 ? 1.1 : 0.9) : fl;
+							fl = abs(u) < 0.06 && v > 0.12 && v < 0.21 ? vec3(0.32, 0.33, 0.36) : fl;
+							fl = abs(mo.x) < 0.23 && abs(mo.y) < 0.03 ? vec3(0.1, 0.11, 0.13) * (mo.y > 0.017 ? 1.9 : 1.0) : fl;
+							vec2 pa = vec2(u + 0.34, v - (hw - 0.25));
+							fl = dh < 0.45 && dl > 1.0 && abs(pa.x) < 0.09 && abs(pa.y) < 0.12 ? vec3(0.97, 0.97, 0.95) * (abs(pa.x + 0.07) < 0.006 ? 0.85 : 1.0) : fl;
+							float mg = length(vec2(u - 0.4, v - 0.24));
+							fl = dh > 0.6 && dl > 1.0 ? (mg < 0.045 ? (mg < 0.03 ? vec3(0.3, 0.18, 0.1) : ACCENT[int(dh * 37.0) % 8]) : fl) : fl;
+							fl = v < 0.035 ? mix(ACCENT[(pick + 3) % 8], vec3(0.55, 0.58, 0.6), 0.6) * (v < 0.012 ? 1.2 : 0.95) : fl;
+						}
 					} else {  // a dining table: its top grained along its length, its rim lit toward the sun, a fruit bowl at its middle
 						vec2 tc = fp - cb;
 						bool lx = hb.x >= hb.y;
@@ -1003,6 +1072,18 @@ void fragment() {
 							}
 							fl = ba < 0.03 || ba > bl - 0.03 ? vec3(0.36, 0.4, 0.46) : fl;
 							fl = across < 0.035 || across > deep - 0.035 ? vec3(0.4, 0.44, 0.5) * (across > deep * 0.5 ? 1.25 : 1.0) : fl;
+						} else if (k == 4) {  // low steel cabinets, a seam between each, lit along the front, a pot plant on one end
+							float cw = run / max(1.0, floor(run / 0.8 + 0.5));
+							float ce = fract(along / cw) * cw;
+							fl = vec3(0.8, 0.81, 0.83) * (ce < 0.015 || ce > cw - 0.015 ? 0.76 : 1.0);
+							fl = across > deep - 0.035 ? fl * (dot(outw, sunl) > 0.0 ? 1.1 : 0.72) : fl;
+							if (fract(r * 67.0) < 0.7) {
+								vec2 pp = vec2(along - (run - 0.26), across - deep * 0.5);
+								float pl = length(pp);
+								float lobe = 0.16 + 0.05 * cos(atan(pp.y, pp.x) * 7.0 + r * 9.0);
+								fl *= pl > lobe && length(pp + s2 * 0.12) < 0.18 ? 0.74 : 1.0;
+								fl = pl < lobe ? vec3(0.27, 0.52, 0.28) * (0.8 + 0.35 * clamp(dot(pp, s2) * 6.0, -1.0, 1.0) * smoothstep(0.02, 0.12, pl) + (fract(atan(pp.y, pp.x) * 1.114 + r) < 0.12 ? -0.15 : 0.0)) : fl;
+							}
 						} else {  // the counter: a speckled worktop lit along its front, tiles up the wall, a sink and a hob
 							fl = vec3(0.9, 0.9, 0.87) * (0.97 + 0.05 * fract(sin(dot(floor(fp * 20.0), vec2(12.9898, 78.233))) * 43758.5453));
 							fl = across > deep - 0.03 ? fl * (dot(outw, sunl) > 0.0 ? 1.08 : 0.78) : (across < 0.06 ? vec3(0.78, 0.86, 0.85) * (fract(along * 10.0) < 0.12 ? 0.82 : 1.0) : fl);
