@@ -22,7 +22,7 @@ const SHADOW := Color(0.42, 0.3, 0.15, 0.25)
 const RARITY_COLOR := {"common": Color("a08c69"), "rare": Color("3a9bd9"), "epic": Color("a36fd6"), "legendary": Color("e8a317")}
 const DISTRICT_COLOR := {"sakura": Color("d9708f"), "campus": Color("3a9bd9"), "onsen": Color("e0903a"), "ekimae": Color("1f9e8e"), "neon": Color("8a5cc8")}
 const ABILITY_KEYS := ["flyer", "timeSale", "counter", "influencer", "truck"]
-const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "influencer": 9, "truck": 7}  # perks.png frames, or a picture drawn in code
+const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "influencer": "live_phone", "truck": 7}  # perks.png frames, or a picture drawn in code
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["perks", 10], "learner": ["decor", 8], "spirit": ["walk", 21],
 	"bulk": ["perks", 7], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
@@ -2710,6 +2710,61 @@ func upsell_basket() -> ImageTexture:
 				c = Color("f08a24") if b.y > -2.0 else Color("f6a94a")
 				if absf(b.x) < 1.0 and absf(b.y) < 3.2 or absf(b.y) < 1.0 and absf(b.x) < 3.2:
 					c = Color("fff6d6")
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Influencer Visit's picture, in the sprites' chunky pixels: a phone held up streaming live, the influencer smiling out
+## of its screen under a red LIVE light, and pink hearts floating up off it.
+func live_phone() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			var q := (p - Vector2(15.5, 21.5)).rotated(-0.2)  # the phone's own frame, leaning right
+			var r := (q.abs() - Vector2(5.5, 12.0)).max(Vector2.ZERO).length()
+			if r < 3.0:
+				c = Color("2b303c") if q.x < 0.0 or r > 2.0 else Color("1f232c")
+				if r > 2.2 and q.x < 0.0 and q.y < 0.0:
+					c = Color("4a5263")  # a glint round the far corner
+			if q.abs().x < 6.6 and q.abs().y < 12.6:
+				c = Color("ffd6e3").lerp(Color("c7b4f2"), (q.y + 12.6) / 25.2)  # the screen
+				var h := q - Vector2(0.0, -2.0)
+				if Vector2(q.x / 6.5, (q.y - 10.0) / 5.0).length() < 1.0:
+					c = Color("3fb8a8") if q.x < 1.5 else Color("2f9e8e")  # shoulders in a mint top
+				if absf(q.x) < 1.5 and h.y > 3.0 and h.y < 6.0:
+					c = Color("e8b890")  # the neck
+				if h.length() < 4.4:
+					c = Color("f6d2b0") if h.x < 1.6 else Color("e8b890")  # the face
+					if h.y < -1.6 or absf(h.x) > 3.1 and h.y < 1.8:
+						c = Color("4a3428")  # hair
+					if h.y > -0.4 and h.y < 0.9 and absf(absf(h.x) - 1.6) < 0.6:
+						c = Color("2b2c30")  # eyes
+					if absf(h.y - 2.3) < 0.55 and absf(h.x) < 1.1:
+						c = Color("d9576a")  # the smile
+				if q.x > -5.6 and q.x < -1.4 and q.y > -11.6 and q.y < -9.2:
+					c = Color("e8413c") if (q - Vector2(-4.4, -10.4)).length() > 0.75 else Color.WHITE  # the LIVE tag's red light
+			for hd: Array in [[Vector2(31.5, 16.0), 5.0], [Vector2(35.0, 5.5), 2.9], [Vector2(26.5, 3.0), 1.8]]:
+				var hx: float = (p.x - hd[0].x) / hd[1]
+				var hy: float = -(p.y - hd[0].y) / hd[1] + 0.2
+				if pow(hx * hx + hy * hy - 1.0, 3.0) - hx * hx * hy * hy * hy < 0.0:  # a heart, its lobes up
+					c = Color("ff5a8a") if hx - hy < 0.7 else Color("e03a6e")
+					if Vector2(hx + 0.5, hy - 0.45).length() < 0.28 and hd[1] > 2.0:
+						c = Color("ffc2d4")
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
