@@ -5295,6 +5295,35 @@ func build_trees() -> void:
 					planted.append(p)
 					add.call(kind, p, pr.randf_range(0.62, 0.7))
 				s += 4.6
+	# the open ground the blocks' buildings leave (yards, forecourts, corners an avenue cuts off) planted in groves with
+	# clearings between them, each block with its own kind, wherever it lies 1.8 m clear of every building
+	var foot_at := {}  # 24 m bucket -> footprints grown by that clearance
+	for bd in Sim.City.buildings():
+		var g: Rect2 = bd.rect.grow(1.8)
+		for k in Sim.City._bucket_keys(g):
+			if not foot_at.has(k):
+				foot_at[k] = []
+			foot_at[k].append(g)
+	var gr := RandomNumberGenerator.new()
+	gr.seed = 59
+	var grove := FastNoiseLite.new()
+	grove.seed = 59
+	grove.frequency = 0.07
+	for bl in C.blocks:
+		var dt: String = C.districts[bl.d].type
+		var kind: int = [1, 1, 1, 0, 2][gr.randi() % 5] if dt not in ["hub", "office"] else [1, 1, 0][gr.randi() % 3]
+		var rb: Rect2 = bl.rect.grow(-1.0)
+		var z := rb.position.y + 2.0
+		while z < rb.end.y - 1.5:
+			var x := rb.position.x + 2.0
+			while x < rb.end.x - 1.5:
+				var p := Vector2(x + gr.randf_range(-0.8, 0.8), z + gr.randf_range(-0.8, 0.8))
+				var keep := gr.randf() < 0.9 and grove.get_noise_2dv(p) > -0.4
+				if keep and not foot_at.get(Vector2i(floori(p.x / 24.0), floori(p.y / 24.0)), []).any(func(f): return f.has_point(p)) \
+						and not Sim.City.blocked(C, Rect2(p - Vector2(1.0, 1.0), Vector2(2.0, 2.0))):
+					add.call(kind, p, gr.randf_range(0.6, 0.76))
+				x += 3.6
+			z += 3.6
 	var b: Rect2 = C.bounds.grow(1300.0)
 	for k in 420:  # woods out in the country, clear of the roads: stands of cedar or broadleaf, crowns touching,
 		# taller toward the middle and ringed by bushes, so each reads as one wood rather than a scatter of trees
