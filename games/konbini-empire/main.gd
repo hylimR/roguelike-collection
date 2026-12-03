@@ -25,7 +25,7 @@ const ABILITY_KEYS := ["flyer", "timeSale", "counter", "influencer", "truck"]
 const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "influencer": "live_phone", "truck": 7}  # perks.png frames, or a picture drawn in code
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["perks", 10], "learner": ["decor", 8], "spirit": ["walk", 21],
-	"bulk": ["perks", 7], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
+	"bulk": ["drawn", "bulk_cases"], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
 	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
@@ -2826,6 +2826,64 @@ func mortarboard() -> ImageTexture:
 				c = Color("f2c14e") if f.x < 0.3 else Color("d9a234")  # the tassel
 				if f.y < 1.2:
 					c = Color("b8862a")
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Bulk Buyer's picture, in the sprites' chunky pixels: two cases of green tea stacked up, the bottles standing in each
+## case's cardboard tray under a shine of shrink wrap, their caps in rows on top, and a yellow % sticker slapped on.
+func bulk_cases() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			for top: int in [26, 13]:  # the bottom case, then the one stacked on it
+				var r := y - top
+				var k := x - 25  # how far round the case's right side, which climbs a pixel for every one across
+				if x >= 3 and x <= 25 and r >= 0 and r <= 11:
+					var b := (x - 4) % 4  # each bottle 3 px wide with film between
+					c = Color("e3f0e6") if r == 0 else Color("8fb898")
+					if x >= 4 and x <= 24 and b < 3 and r >= 1:
+						c = Color("6cbf5a") if b < 2 else Color("4f9e45")
+						if r == 1:
+							c = Color("2f8a4a") if b < 2 else Color("25703c")  # the caps
+						elif r == 4 or r == 5:
+							c = Color("e07b1a") if r == 4 else Color("f6f1e1")  # the label, banded in the shop's orange
+					if r >= 1 and r <= 7 and (x + r == 11 or x + r == 12):
+						c = Color("f4fbf6")  # the shine on the wrap
+					if r >= 8:
+						c = Color("e0ad66") if r == 8 else (Color("d29a52") if r < 11 else Color("b98544"))  # the cardboard tray
+				elif k > 0 and k <= 4 and r + k >= 0 and r + k <= 11:
+					var rs := r + k
+					c = Color("c9dccd") if rs == 0 else (Color("b8641a") if rs == 4 else Color("3f7a37"))  # the right side, in shade
+					if rs >= 8:
+						c = Color("a8743a") if rs < 11 else Color("8f6230")
+				elif top == 13 and r < 0 and r >= -4 and x >= 3 - r and x <= 25 - r:
+					var u := x + r - 3
+					c = Color("d6e8da")
+					if u % 4 >= 1 and u % 4 <= 2 and u < 22:
+						c = Color("2f8a4a") if -r % 2 == 1 else Color("5cbf73")  # two rows of caps, each lit on top
+			var s := p - Vector2(30.5, 10.5)
+			if s.length() < 7.6:
+				c = Color("f6cf3c") if s.length() < 6.4 else Color("d9a234")  # the sticker
+				if s.length() < 6.4 and s.length() > 5.0 and s.x + s.y < -5.5:
+					c = Color("fff1b8")
+				if absf(s.x + s.y * 0.75) < 0.8 and absf(s.y) < 4.0 or x >= 27 and x <= 28 and y >= 7 and y <= 8 or x >= 32 and x <= 33 and y >= 12 and y <= 13:
+					c = Color("dd3a2c")  # the %
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
