@@ -1530,6 +1530,7 @@ func _ready() -> void:
 	add_child(screen_rect)
 	get_window().size_changed.connect(fit_viewport)
 	resized.connect(fit_viewport)
+	resized.connect(func(): if sim: update_camera())
 	fit_viewport.call_deferred()
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -2803,8 +2804,11 @@ func update_camera() -> void:
 		target = Vector3(b.get_center().x, 0, b.get_center().y)
 		cam.size = (b.size.x + b.size.y) * 0.4 * zoom
 	else:
-		target = site.position + Vector3(-1.3, 1.0, -10.2)  # your shop up close, the rival's sign still in frame
-		cam.size = 24.0 * zoom
+		# your shop up close, the rival's sign still in frame; a portrait screen's narrow slice of the street backs off and
+		# centres on your shop instead, so its doorway isn't cut off at the edge, the rival left to its pin
+		var aspect := size.x / maxf(size.y, 1.0)
+		target = site.position + Vector3(-1.3, 1.0, -10.2).lerp(Vector3(-5.8, 2.6, -10.0), clampf((1.25 - aspect) / 0.8, 0.0, 1.0))
+		cam.size = 24.0 * zoom * maxf(1.0, 0.65 / maxf(aspect, 0.1))
 	var pitch := deg_to_rad(PITCH)
 	target += cam_offset
 	# far enough back, and far reaching enough, that the ground stays whole to the frame's top and bottom edges
@@ -11890,8 +11894,11 @@ func draw_street() -> void:
 	# a tall store card (an event, more products) would cover the plate: it drops below the card, or failing that
 	# slides out to its left, and the stem leans over to it
 	var reach := Rect2(sign_at + Vector2(-(bw + 50) / 2 - 20, 12 - ph), Vector2(bw + 76, ph + 12))  # plate, roundel, shadow
-	# a narrow window can put the roof near or past an edge: the plate slides back on screen and the stem leans out to it
+	# a narrow window can put the roof near or past an edge: the plate slides back on screen and the stem leans out to
+	# it, or a pointer off the plate's end turns toward a roof past the edge
 	var inside := Rect2(Vector2.ZERO, overlay.size).grow(-10)
+	if not inside.has_point(roof_at):
+		reach = reach.grow_individual(16, 0, 16, 0)  # room for the pointer off its end
 	var slide := Vector2(maxf(0.0, inside.position.x - reach.position.x) - maxf(0.0, reach.end.x - inside.end.x),
 			maxf(0.0, inside.position.y - reach.position.y))
 	sign_at += slide
@@ -11905,11 +11912,22 @@ func draw_street() -> void:
 		stem_to = Vector2(clampf(roof_at.x, sign_at.x - (bw + 50) / 2 + 14, sign_at.x + (bw + 38) / 2), sign_at.y)
 	var warn_box := Rect2()  # the price war or attack warning under the plate, which threat tags keep clear of too
 	var marks: Array = [Rect2(sign_at + Vector2(-(bw + 50) / 2 - 20, 12 - ph), Vector2(bw + 76, ph + 6))]  # what floaters rise clear of
-	overlay.draw_line(roof_at + Vector2(1, 0), stem_to + Vector2(1, 0), Color(0, 0, 0, 0.3), 3.0)
-	overlay.draw_line(roof_at, stem_to, Color.WHITE, 2.0)
-	overlay.draw_circle(roof_at + Vector2(0, 1.5), 5.5, Color(0, 0, 0, 0.3))
-	overlay.draw_circle(roof_at, 5.0, Color.WHITE)
-	overlay.draw_circle(roof_at, 3.6, Color("8a8780") if rv.defeated else Color(def.color))
+	if inside.has_point(roof_at):
+		overlay.draw_line(roof_at + Vector2(1, 0), stem_to + Vector2(1, 0), Color(0, 0, 0, 0.3), 3.0)
+		overlay.draw_line(roof_at, stem_to, Color.WHITE, 2.0)
+		overlay.draw_circle(roof_at + Vector2(0, 1.5), 5.5, Color(0, 0, 0, 0.3))
+		overlay.draw_circle(roof_at, 5.0, Color.WHITE)
+		overlay.draw_circle(roof_at, 3.6, Color("8a8780") if rv.defeated else Color(def.color))
+	elif not rv.defeated:
+		var mid := sign_at + Vector2(3, 18 - ph / 2)
+		var dir := (roof_at - mid).normalized()
+		var half := Vector2((bw + 44) / 2, ph / 2)
+		var base := mid + dir * minf(half.x / maxf(absf(dir.x), 0.01), half.y / maxf(absf(dir.y), 0.01))
+		var side := dir.orthogonal()
+		var arrow := PackedVector2Array([base + dir * 13, base + side * 10 - dir * 4, base - side * 10 - dir * 4])
+		overlay.draw_colored_polygon(Transform2D(0, Vector2(0, 3)) * arrow, Color(0.42, 0.3, 0.15, 0.25))
+		overlay.draw_colored_polygon(arrow, Color(1.0, 0.98, 0.92, 0.96))
+		overlay.draw_colored_polygon(PackedVector2Array([base + dir * 9, base + side * 5, base - side * 5]), Color(def.color))
 	if not rv.defeated:
 		# name and takings on one cream plate, so the bar never sits on the chain's own fascia color
 		# its mascot in a roundel that breaks the plate's left edge, the name over a gauge of the same width
