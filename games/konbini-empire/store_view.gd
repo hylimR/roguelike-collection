@@ -8296,6 +8296,10 @@ func build_set() -> void:
 			add_quad(hatch, [Vector3(ends[0].x, -0.038, ends[0].x + hc), Vector3(ends[0].y, -0.038, ends[0].y + hc),
 				Vector3(ends[1].y, -0.038, ends[1].y + hc + 0.12), Vector3(ends[1].x, -0.038, ends[1].x + hc + 0.12)], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 		hc += 0.5
+	# the street's paving lies over the city's shadow plane, so the decks overhead and the cut-down buildings lay their
+	# shadows across it from the same mask, running on unbroken from the city ground either side
+	if shadow_mat:
+		plane(set_node, Vector2(street_x.y - street_x.x, 14.4), Vector3((street_x.x + street_x.y) / 2, -0.0336, 0.0), shadow_mat)
 	# the yard round the back of the car park and on to the rival, where the set's lots meet: poured concrete scored
 	# into slabs, with a drain grating along the sidewalk, rather than the bare district ground the set cleared
 	var yard := surface(slabs())
