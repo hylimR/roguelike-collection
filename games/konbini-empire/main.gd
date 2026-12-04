@@ -24,7 +24,7 @@ const DISTRICT_COLOR := {"sakura": Color("d9708f"), "campus": Color("3a9bd9"), "
 const ABILITY_KEYS := ["flyer", "timeSale", "counter", "influencer", "truck"]
 const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "influencer": "live_phone", "truck": 7}  # perks.png frames, or a picture drawn in code
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
-	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["perks", 10], "learner": ["decor", 8], "spirit": ["walk", 21],
+	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["drawn", "scan_gun"], "learner": ["decor", 8], "spirit": ["walk", 21],
 	"bulk": ["drawn", "bulk_cases"], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
 	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
@@ -2894,6 +2894,72 @@ func bulk_cases() -> ImageTexture:
 				img.set_pixel(x, y, fill[v])
 			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
 				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Swift Hands' picture, in the sprites' chunky pixels: a handheld scanner in the till's grey, its red window beaming a
+## fan of laser down onto the barcode of a snack box swept past it, speed lines streaming off the box's tail.
+func scan_gun() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	var beam := {}  # the laser's fan, drawn over the box without an outline of its own
+	var eye := Vector2(14.0, 11.5)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if x >= 2 and x <= 19 and y >= 25 and y <= 37:
+				c = Color("f08a24") if y < 36 else Color("cf7419")  # the box, its foot in shade
+				if y == 25:
+					c = Color("f6b25e")
+				if x >= 4 and x <= 17 and y >= 27 and y <= 34:
+					c = Color("fffdf8")  # the label
+					if y >= 28 and y <= 32 and x >= 5 and x <= 16 and x not in [6, 9, 11, 14]:
+						c = Color("2b2420") if x not in [8, 13] else Color("6b625a")  # the barcode's bars
+			var h := (p.y - 13.0) * 0.35  # the handle raked back toward the heel
+			if p.y >= 12.0 and p.y <= 28.0 and p.x >= 27.0 + h and p.x <= 33.0 + h:
+				c = Color("4a5560") if p.x < 31.0 + h else Color("38424c")
+				if p.x >= 28.0 + h and p.x < 29.0 + h and p.y < 27.0:
+					c = Color("66727d")  # the grip's lit edge
+				if p.y >= 19.0 and p.y < 25.0 and p.x >= 29.0 + h and p.x < 31.0 + h and int(p.y) % 2 == 0:
+					c = Color("2c343b")  # its ridges
+			if x >= 23 and x <= 26 and y >= 13 and y <= 16 and x - 23 <= 16 - y + 1:
+				c = Color("f6cf3c") if y < 15 else Color("d9a234")  # the trigger
+			var hd := minf(minf(p.x - 14.0, 37.0 - p.x), minf(p.y - 5.0, 14.0 - p.y))
+			if hd > 0.0 and not (hd < 1.6 and (p.x > 35.0 or p.x < 15.5) and (p.y < 6.5 or p.y > 12.5)):
+				c = Color("5c6873") if p.y < 8.0 else (Color("4a5560") if p.y < 12.0 else Color("38424c"))  # the head
+				if p.y < 6.5 and p.x > 16.0 and p.x < 34.0:
+					c = Color("8794a0")
+				if p.x < 16.0 and p.y > 7.0 and p.y < 13.0:
+					c = Color("ff4a3a") if p.y < 10.0 else Color("c42a20")  # the window
+				if x >= 22 and x <= 25 and y == 9:
+					c = Color("5cd17a")  # the green read light
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+			var lv := (p - eye)
+			var t := lv.y / (30.5 - eye.y)
+			if t > 0.0 and t <= 1.0 and not fill.has(Vector2i(x, y)) or t > 0.0 and t <= 1.0 and y >= 27 and y <= 32 and x >= 4 and x <= 17:
+				var u := eye.x + (p.x - eye.x) / t  # where along the scan line this point's ray lands
+				if u >= 4.0 and u <= 18.0:
+					beam[Vector2i(x, y)] = Color(1.0, 0.25, 0.18, 0.3 + 0.15 * t)
+			if absf(p.y - 30.5) < 0.6 and x >= 3 and x <= 18:
+				beam[Vector2i(x, y)] = Color("ff3b30")  # the scan line across the bars
+			for s in [[21, 27, 10], [21, 30, 15], [21, 33, 9]]:
+				if y == s[1] and x >= s[0] and x < s[0] + s[2]:
+					beam[Vector2i(x, y)] = Color(0.55, 0.85, 0.92, 1.0 - float(x - s[0]) / s[2] * 0.8)  # the sweep's speed lines
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+			if beam.has(v):
+				img.set_pixel(x, y, img.get_pixel(x, y).blend(beam[v]) if beam[v].a < 1.0 else beam[v])
 	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
