@@ -1871,11 +1871,149 @@ func lot_picture(L: Dictionary) -> PanelContainer:
 	stage.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stage.stretch_mode = TextureRect.STRETCH_SCALE
 	stage.custom_minimum_size = Vector2(0, 76)
+	var skyline := TextureRect.new()
+	skyline.texture = lot_backdrop(L.district)
+	skyline.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	skyline.stretch_mode = TextureRect.STRETCH_SCALE
+	skyline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(skyline)
 	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	h.offset_bottom = -9
 	stage.add_child(h)
 	plate.add_child(stage)
 	return plate
+
+
+## The skyline behind a lot card's two shops, so the lots on offer read apart before their tags: glass towers round a
+## station, signs stacked up the walls downtown, a clock tower and trees by the campus, tiled roofs and a pagoda down a
+## visitor lane, and low shops under striped awnings by a cherry on a shōtengai. Drawn on a 2 px grid in the
+## district's colour washed toward the plate, it pales into the haze at its foot and behind the light round the shops.
+func lot_backdrop(district: String) -> Texture2D:
+	var k := "backdrop_" + district
+	if tex.has(k):
+		return tex[k]
+	const W := 128
+	const H := 36
+	const BASE := 32
+	var tint: Color = DISTRICT_COLOR[district]
+	var body := tint.lerp(PAPER, 0.45)
+	var roof := tint.lerp(INK, 0.15).lerp(PAPER, 0.35)
+	var lit := tint.lerp(PAPER, 0.82)
+	var leaf := Color("7fae62").lerp(PAPER, 0.35)
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var r := RandomNumberGenerator.new()
+	r.seed = district.hash()
+	var x := -r.randi_range(0, 4)
+	var landmark := false  # the campus's clock tower or the lane's pagoda, drawn once
+	while x < W:
+		var bw := 0
+		match district:
+			"ekimae":  # towers in a grid of windows, now and then a mast on the roof
+				bw = r.randi_range(9, 16)
+				var bh := r.randi_range(13, 27) if x < 24 or x > 100 or r.randf() < 0.5 else r.randi_range(9, 15)
+				img.fill_rect(Rect2i(x, BASE - bh, bw, bh), body)
+				img.fill_rect(Rect2i(x, BASE - bh, bw, 1), roof)
+				for wy in range(BASE - bh + 2, BASE - 1, 2):
+					for wx in range(x + 1, x + bw - 1, 2):
+						img.fill_rect(Rect2i(wx, wy, 1, 1), lit)
+				if bh > 20 and r.randf() < 0.6:
+					img.fill_rect(Rect2i(x + (bw >> 1), BASE - bh - 4, 1, 4), roof)
+			"neon":  # mid-rise walls hung with upright signs and a lit board or two
+				bw = r.randi_range(8, 13)
+				var bh := r.randi_range(13, 24)
+				img.fill_rect(Rect2i(x, BASE - bh, bw, bh), body)
+				img.fill_rect(Rect2i(x, BASE - bh, bw, 1), roof)
+				for wy in range(BASE - bh + 3, BASE - 2, 3):
+					if r.randf() < 0.6:
+						img.fill_rect(Rect2i(x + 1, wy, bw - 2, 1), lit)
+				var glow: Color = [Color("ff5fa2"), Color("46cfe0"), Color("ffcf3f"), Color("8de06a")][r.randi() % 4].lerp(PAPER, 0.3)
+				var sh := r.randi_range(6, mini(10, bh - 2))
+				img.fill_rect(Rect2i(x + bw - 3, BASE - bh + 2, 2, sh), glow)
+				if r.randf() < 0.5:
+					img.fill_rect(Rect2i(x + 1, BASE - bh - 3, bw - 5, 3), [Color("ff5fa2"), Color("46cfe0"), Color("ffcf3f")][r.randi() % 3].lerp(PAPER, 0.4))
+			"campus":  # long halls in bands of windows, one clock tower, trees between
+				if x > 58 and not landmark:
+					landmark = true
+					bw = 7
+					img.fill_rect(Rect2i(x, BASE - 25, bw, 25), body)
+					for i in 4:
+						img.fill_rect(Rect2i(x + 3 - i, BASE - 29 + i, 1 + 2 * i, 1), roof)
+					img.fill_rect(Rect2i(x + 2, BASE - 22, 3, 3), lit)
+					img.fill_rect(Rect2i(x + 3, BASE - 21, 1, 1), roof)
+					for wy in range(BASE - 16, BASE - 1, 3):
+						img.fill_rect(Rect2i(x + 2, wy, 3, 1), lit)
+				elif r.randf() < 0.3:
+					bw = 6
+					var c := Vector2(x + 3, BASE - 6)
+					for py in range(BASE - 11, BASE):
+						for px in range(x, x + bw):
+							if Vector2(px + 0.5, py + 0.5).distance_to(c) < 3.4:
+								img.fill_rect(Rect2i(px, py, 1, 1), leaf)
+					img.fill_rect(Rect2i(x + 2, BASE - 3, 2, 3), roof)
+				else:
+					bw = r.randi_range(14, 22)
+					var bh := r.randi_range(10, 16)
+					img.fill_rect(Rect2i(x, BASE - bh, bw, bh), body)
+					img.fill_rect(Rect2i(x - 1, BASE - bh, bw + 2, 2), roof)
+					for wy in range(BASE - bh + 4, BASE - 1, 3):
+						for wx in range(x + 1, x + bw - 1, 3):
+							img.fill_rect(Rect2i(wx, wy, 2, 1), lit)
+			"onsen":  # tiled roofs flaring at the eaves, and a five-storey pagoda
+				if x > 58 and not landmark:
+					landmark = true
+					bw = 17
+					var mid := x + 8
+					var y := BASE
+					for i in 5:
+						var half := 7 - i
+						img.fill_rect(Rect2i(mid - half + 2, y - 4, 2 * half - 3, 4), body)
+						img.fill_rect(Rect2i(mid - 1, y - 3, 3, 2), lit)
+						img.fill_rect(Rect2i(mid - half, y - 5, 2 * half + 1, 1), roof)
+						img.fill_rect(Rect2i(mid - half - 1, y - 6, 1, 1), roof)
+						img.fill_rect(Rect2i(mid + half + 1, y - 6, 1, 1), roof)
+						y -= 5
+					img.fill_rect(Rect2i(mid, y - 5, 1, 5), roof)
+				else:
+					bw = r.randi_range(10, 15)
+					var bh := r.randi_range(7, 11)
+					img.fill_rect(Rect2i(x + 1, BASE - bh, bw - 2, bh), body)
+					for i in 3:
+						img.fill_rect(Rect2i(x + i, BASE - bh - 3 + i, bw - 2 * i, 1), roof)
+					img.fill_rect(Rect2i(x - 1, BASE - bh - 4, 1, 1), roof)
+					img.fill_rect(Rect2i(x + bw, BASE - bh - 4, 1, 1), roof)
+					if r.randf() < 0.6:
+						img.fill_rect(Rect2i(x + (bw >> 1) - 1, BASE - bh + 2, 3, 2), lit)
+			_:  # low shops under striped awnings, a cherry here and there
+				if r.randf() < 0.22:
+					bw = 8
+					var c := Vector2(x + 4, BASE - 9)
+					for py in range(BASE - 14, BASE - 4):
+						for px in range(x, x + bw):
+							if Vector2(px + 0.5, py + 0.5).distance_to(c) < 4.2:
+								img.fill_rect(Rect2i(px, py, 1, 1), Color("f2b4c6").lerp(PAPER, 0.25))
+					img.fill_rect(Rect2i(x + 3, BASE - 6, 2, 6), roof)
+				else:
+					bw = r.randi_range(9, 14)
+					var bh := r.randi_range(12, 19)
+					img.fill_rect(Rect2i(x, BASE - bh, bw, bh), body)
+					img.fill_rect(Rect2i(x, BASE - bh, bw, 1), roof)
+					for wy in range(BASE - bh + 2, BASE - 12, 4):
+						for wx in range(x + 2, x + bw - 2, 3):
+							img.fill_rect(Rect2i(wx, wy, 2, 2), lit)
+					for i in range(-1, bw + 1):
+						img.fill_rect(Rect2i(x + i, BASE - 11, 1, 3), tint.lerp(PAPER, 0.25) if (x + i) % 4 < 2 else lit)
+		x += bw + r.randi_range(0, 2)
+	img.resize(W * 2, H * 2, Image.INTERPOLATE_NEAREST)
+	for y in H * 2:
+		for px in W * 2:
+			var c := img.get_pixel(px, y)
+			if c.a == 0.0:
+				continue
+			var spot := clampf(1.0 - Vector2((px + 0.5 - W) / W, (y + 0.5 - H * 0.9) / (H * 1.1)).length() / 0.6, 0.0, 1.0)
+			c.a = 0.85 * (1.0 - 0.3 * spot) * (1.0 - smoothstep(BASE * 2 - 18.0, BASE * 2.0, y) * 0.8)
+			img.set_pixel(px, y, c)
+	tex[k] = ImageTexture.create_from_image(img)
+	return tex[k]
 
 
 ## A shop's art standing on its soft shadow, `w` px wide, on the ground line at the bottom of its box.
