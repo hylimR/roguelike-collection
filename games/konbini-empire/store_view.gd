@@ -12354,6 +12354,15 @@ func clear_hud() -> void:
 		var off := boxes.any(func(p): return not Rect2(Vector2.ZERO, size).encloses(p))
 		if is_zero_approx(down) and is_zero_approx(up) and not off:
 			return
+		# pins off a narrow screen that would fit on it slide in rather than shrink the whole city to a strip
+		var all: Rect2 = boxes.reduce(func(u, p): return u.merge(p), boxes[0])
+		var view := Rect2(Vector2.ZERO, size).grow_individual(-12.0, -hud[-1].end.y, -12.0, -size.y * 0.3)
+		if off and all.size.x <= view.size.x and all.size.y <= view.size.y:
+			var shift := Vector2(maxf(view.position.x - all.position.x, 0.0) + minf(view.end.x - all.end.x, 0.0),
+				maxf(view.position.y - all.position.y, 0.0) + minf(view.end.y - all.end.y, 0.0))
+			cam_offset += (cam.global_transform.basis.y * shift.y - cam.global_transform.basis.x * shift.x) * cam.size / size.y
+			update_camera()
+			continue
 		if off or (down > 0.0 and up > 0.0) or dy * was < 0.0:
 			zoom *= 1.15
 		else:
