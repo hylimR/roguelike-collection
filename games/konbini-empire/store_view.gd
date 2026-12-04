@@ -10506,6 +10506,9 @@ func build_room() -> void:
 		if FIXTURES.has(slot_kind(slot)):
 			var p: Vector2 = Sim.SLOTS[slot].pos
 			feet.append(Rect2(p.x - FIXTURE_W / 2 - 0.05, p.y - 0.44, FIXTURE_W + 0.1, 0.88))
+	var seats := eat_in_spots(st)
+	for at: Vector2 in seats:
+		feet.append(Rect2(at.x - 1.0, at.y - 0.3, 2.0, 0.6))
 	feet.sort_custom(func(a, b): return a.position < b.position)
 	var fk := str(zl, feet)
 	if not floor_tex.has(fk):
@@ -10563,6 +10566,8 @@ func build_room() -> void:
 		else:
 			# a counter line is its own station (coffee machine, hot-snack case, oden pot), greyed when sold out
 			slot_icons[pid] = [prop(room, {"coffee": "coffee", "chicken": "karaage", "oden": "oden"}[pid], Vector3(p.x, COUNTER_H, p.y))]
+	for at: Vector2 in seats:
+		eat_in(at)
 	# inside facilities
 	if st.facilities.has("atm"):  # in the front corner facing the door, its side to the right stub
 		prop(room, "atm", Vector3(6.1, 0, 3.95))
@@ -10674,6 +10679,58 @@ func entrance_mat(dx: float) -> void:
 			box_into(s, Vector3(x0, 0.0, z), Vector3(x0 + sw, 0.022, z + 0.085), c)
 		z += 0.125
 		row += 1
+	commit([s], room)
+
+
+## Where the knocked-through floor seats its eat-ins: in each wall knocked through, the first middle bay front to back
+## that has no line stocked in it yet.
+static func eat_in_spots(st: Dictionary) -> Array:
+	var out := []
+	for bays in [["island", "shelfB"], ["shelfA"]]:
+		for slot in bays:
+			var pid: String = Sim.PRODUCTS.keys().filter(func(k): return Sim.PRODUCTS[k].slot == slot)[0]
+			if Sim.PRODUCTS[pid].zone <= st.size and not st.products.has(pid):
+				out.append(Sim.SLOTS[slot].pos)
+				break
+	return out
+
+
+## An eat-in on a bay's footprint (p its centre) as one mesh: a long wood-topped table on two steel frames, three
+## stools a side on round feet with seats in the chain's green, and a napkin box and a menu tent in the middle.
+func eat_in(p: Vector2) -> void:
+	var m := mat(Color.WHITE, null, true)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	var s := surface(m)
+	var steel := Color("5a6068")
+	for fx in [-0.72, 0.72]:
+		box_into(s, Vector3(p.x + fx - 0.03, 0.0, p.y - 0.24), Vector3(p.x + fx + 0.03, 0.03, p.y + 0.24), steel.darkened(0.2))
+		box_into(s, Vector3(p.x + fx - 0.025, 0.03, p.y - 0.025), Vector3(p.x + fx + 0.025, 0.69, p.y + 0.025), steel)
+		box_into(s, Vector3(p.x + fx - 0.03, 0.66, p.y - 0.22), Vector3(p.x + fx + 0.03, 0.69, p.y + 0.22), steel)
+	box_into(s, Vector3(p.x - 0.72, 0.12, p.y - 0.02), Vector3(p.x + 0.72, 0.15, p.y + 0.02), steel)  # the foot rail
+	box_into(s, Vector3(p.x - 1.0, 0.69, p.y - 0.3), Vector3(p.x + 1.0, 0.72, p.y + 0.3), Color("8f6a48"))  # edge band
+	box_into(s, Vector3(p.x - 0.99, 0.72, p.y - 0.29), Vector3(p.x + 0.99, 0.735, p.y + 0.29), Color("c9a27a"))
+	for k in 5:  # the top's planks, a shade apart
+		var z0 := p.y - 0.29 + 0.116 * k
+		box_into(s, Vector3(p.x - 0.99, 0.735, z0 + 0.004), Vector3(p.x + 0.99, 0.737, z0 + 0.112), Color("c9a27a").darkened(0.03 * (k % 3)))
+	for sx in [-0.66, 0.0, 0.66]:
+		for sz in [-0.52, 0.52]:
+			var c := Vector3(p.x + sx, 0.0, p.y + sz)
+			box_into(s, c + Vector3(-0.14, 0.0, -0.14), c + Vector3(0.14, 0.025, 0.14), steel.darkened(0.2))
+			box_into(s, c + Vector3(-0.1, 0.025, -0.1), c + Vector3(0.1, 0.04, 0.1), steel.darkened(0.2))
+			box_into(s, c + Vector3(-0.025, 0.04, -0.025), c + Vector3(0.025, 0.42, 0.025), Color("9aa2aa"))
+			box_into(s, c + Vector3(-0.1, 0.2, -0.1), c + Vector3(0.1, 0.215, 0.1), Color("9aa2aa"))  # the foot ring
+			box_into(s, c + Vector3(-0.16, 0.42, -0.12), c + Vector3(0.16, 0.47, 0.12), LAYOUT.stripe[1].darkened(0.25))
+			box_into(s, c + Vector3(-0.12, 0.42, -0.16), c + Vector3(0.12, 0.47, 0.16), LAYOUT.stripe[1].darkened(0.25))
+			box_into(s, c + Vector3(-0.14, 0.47, -0.1), c + Vector3(0.14, 0.49, 0.1), LAYOUT.stripe[1])
+			box_into(s, c + Vector3(-0.1, 0.47, -0.14), c + Vector3(0.1, 0.49, 0.14), LAYOUT.stripe[1])
+	var t := Vector3(p.x - 0.2, 0.737, p.y)
+	box_into(s, t + Vector3(-0.07, 0.0, -0.05), t + Vector3(0.07, 0.09, 0.05), Color("d7dde2"))  # the napkin box
+	box_into(s, t + Vector3(-0.04, 0.09, -0.012), t + Vector3(0.04, 0.11, 0.012), Color("fbfaf5"))
+	t = Vector3(p.x + 0.22, 0.737, p.y)
+	box_into(s, t + Vector3(-0.09, 0.0, -0.03), t + Vector3(0.09, 0.15, 0.03), Color("fbfaf5"))  # the menu tent
+	box_into(s, t + Vector3(-0.09, 0.1, -0.032), t + Vector3(0.09, 0.13, 0.032), LAYOUT.stripe[0])
+	box_into(s, t + Vector3(-0.09, 0.07, -0.032), t + Vector3(0.09, 0.09, 0.032), LAYOUT.stripe[1])
 	commit([s], room)
 
 
