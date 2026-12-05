@@ -11316,31 +11316,32 @@ func make_threat(t: Dictionary) -> Dictionary:
 	return e
 
 
-## A dumped bin bag, `spot` picking which: a translucent sack bellied over its shaded foot and tied off in two ears,
-## the rubbish pressing pale through its film, slumped against a second smaller one or ringed with loose litter, and
-## caught in your shop's light after dark.
+## A dumped bin bag, knee high so it reads at a glance, `spot` picking which: a tinted sack bellied over its dark foot on
+## a soft contact shadow and tied off in two ears, the rubbish pressing dark through its film, slumped against a second
+## smaller one or ringed with loose litter, and caught in your shop's light after dark.
 func trash_bag(mi: MeshInstance3D, spot: int) -> void:
 	var kit := mat(Color.WHITE)
 	kit.vertex_color_use_as_albedo = true
 	kit.vertex_color_is_srgb = true
 	var st := surface(kit)
-	var bags: Array = [[[Vector3.ZERO, 0.3, Color("c3d2de")], [Vector3(0.26, 0, 0.22), 0.18, Color("cfdbe4")]],
-		[[Vector3.ZERO, 0.32, Color("b9cad8")]], [[Vector3.ZERO, 0.28, Color("e8d58e")], [Vector3(-0.22, 0, 0.24), 0.16, Color("c3d2de")]]][spot % 3]
+	var bags: Array = [[[Vector3.ZERO, 0.38, Color("a3bdd6")], [Vector3(0.34, 0, 0.28), 0.24, Color("b2c8dc")]],
+		[[Vector3.ZERO, 0.4, Color("9cb6d0")]], [[Vector3.ZERO, 0.36, Color("e6c65a")], [Vector3(-0.3, 0, 0.3), 0.22, Color("a3bdd6")]]][spot % 3]
 	for bag in bags:
 		var bc: Vector3 = bag[0]
 		var r: float = bag[1]
 		var c: Color = bag[2]
-		# the rubbish pressing through the film on the street faces, or the ward's mark printed on a burnables bag
-		var junk := [[PI * 0.35, 0.3, Color("c9a46a")], [PI * 0.65, 0.42, Color("d98c7a")], [PI * 0.1, 0.5, Color("9fb4c2")]]
-		if c == Color("e8d58e"):
-			junk = [[PI * 0.3, 0.32, Color("1f4fa8")], [PI * 0.05, 0.5, Color("c9a46a")]]
-		sack_into(st, bc, r, c, int(r * 100) + spot, junk)
+		plane(mi, Vector2(r, r) * 3.2, bc + Vector3(0.05, 0.045, 0.05), soft_mat)
+		# the rubbish pressing dark through the film on the street faces, or the ward's mark printed on a burnables bag
+		var junk := [[PI * 0.35, 0.3, Color("7d5a34")], [PI * 0.65, 0.42, Color("a8473c")], [PI * 0.1, 0.5, Color("3e5d74")], [PI * 0.85, 0.22, Color("4d6b3c")]]
+		if c == Color("e6c65a"):
+			junk = [[PI * 0.3, 0.32, Color("1f4fa8")], [PI * 0.05, 0.5, Color("7d5a34")]]
+		sack_into(st, bc, r, c, int(r * 100) + spot, junk, 0.85, 0.3)
 	if spot % 3 == 1:  # litter spilled out round it: a crushed can, a cup on its side and a scrap of paper
-		box_into(st, Vector3(0.36, 0, 0.12), Vector3(0.48, 0.06, 0.18), Color("c8463c"))
-		box_into(st, Vector3(0.36, 0.055, 0.12), Vector3(0.48, 0.065, 0.18), Color("c9ccd0"))
-		box_into(st, Vector3(-0.2, 0, 0.38), Vector3(-0.08, 0.07, 0.46), Color("f4f1ea"))
-		box_into(st, Vector3(-0.08, 0.005, 0.385), Vector3(-0.06, 0.065, 0.455), Color("3a8a5c"))
-		box_into(st, Vector3(0.1, 0, 0.4), Vector3(0.26, 0.008, 0.5), Color("ece6d6"))
+		box_into(st, Vector3(0.44, 0, 0.14), Vector3(0.58, 0.07, 0.21), Color("c8463c"))
+		box_into(st, Vector3(0.44, 0.065, 0.14), Vector3(0.58, 0.075, 0.21), Color("c9ccd0"))
+		box_into(st, Vector3(-0.26, 0, 0.46), Vector3(-0.12, 0.08, 0.55), Color("f4f1ea"))
+		box_into(st, Vector3(-0.12, 0.005, 0.465), Vector3(-0.1, 0.075, 0.545), Color("3a8a5c"))
+		box_into(st, Vector3(0.12, 0, 0.48), Vector3(0.32, 0.008, 0.6), Color("ece6d6"))
 	commit([st], mi)
 	light_up(kit, 0.35)  # they lie in your shop's light after dark
 	kit.albedo_color = light.lerp(Color.WHITE, 0.35 * clampf(night, 0.0, 1.0))
@@ -11351,8 +11352,9 @@ func trash_bag(mi: MeshInstance3D, spot: int) -> void:
 
 ## A tied bin bag standing on `base` into a vertex-coloured surface, its belly r across: a lumpy translucent sack slumped
 ## wide and low and gathered up in soft folds to a twisted neck tied off in two ears, shaded round like pipe_into with
-## the film's sheen toward the sun and its foot darkened, and the rubbish pressing through as dull patches of `junk`.
-func sack_into(st: SurfaceTool, base: Vector3, r: float, col: Color, seed_: int, junk: Array = []) -> void:
+## the film's sheen toward the sun and its foot darkened (further and higher by `deep`), and the rubbish pressing through
+## as patches of `junk`, `show` strong.
+func sack_into(st: SurfaceTool, base: Vector3, r: float, col: Color, seed_: int, junk: Array = [], show := 0.5, deep := 0.0) -> void:
 	const SEGS := 16
 	const PROFILE := [[0.0, 0.7], [0.06, 0.92], [0.18, 1.04], [0.34, 1.03], [0.5, 0.92], [0.64, 0.74], [0.76, 0.5], [0.86, 0.28], [0.93, 0.15], [1.0, 0.1]]
 	var h := r * 1.4
@@ -11378,11 +11380,11 @@ func sack_into(st: SurfaceTool, base: Vector3, r: float, col: Color, seed_: int,
 		var side := 0.825 + 0.075 * clampf((n.z - n.x) / 0.7, -1.0, 1.0)
 		var v := lerpf(side, 1.0, n.y) if n.y > 0.0 else lerpf(side, 0.62, -n.y)
 		v *= 1.0 - 0.1 * maxf(0.0, sin(a * 6.0 + s)) * smoothstep(0.35, 0.85, t)  # folds gathered to the neck
-		v *= lerpf(0.82, 1.0, smoothstep(0.0, 0.25, t))
+		v *= lerpf(0.82 - deep, 1.0, smoothstep(0.0, 0.25 + deep, t))
 		var c := col
 		for p: Array in junk:  # [angle, height 0-1, colour]
 			var d := Vector2(wrapf(a - p[0], -PI, PI) * 1.3, (t - p[1]) * 4.0).length()
-			c = c.lerp(p[2], 0.5 * (1.0 - smoothstep(0.35, 0.9, d)))
+			c = c.lerp(p[2], show * (1.0 - smoothstep(0.35, 0.9, d)))
 		c = Color(c.r * v, c.g * v, c.b * v)
 		return c.lerp(Color.WHITE, 0.45 * pow(maxf(n.dot(sun), 0.0), 12.0))
 	for j in pts.size() - 1:
@@ -11564,7 +11566,7 @@ func lot_at(pos: Vector2) -> int:
 
 
 func threat_point(t: Dictionary) -> Vector3:
-	var y: float = {"trash": 0.3, "spill": 0.05, "breaker": 1.7, "mascot": 1.4}.get(t.type, 1.0)
+	var y: float = {"trash": 0.78, "spill": 0.05, "breaker": 1.7, "mascot": 1.4}.get(t.type, 1.0)
 	return Vector3(t.x, y, t.z)
 
 
@@ -11578,6 +11580,8 @@ func target_at(pos: Vector2) -> Dictionary:
 		if t.fleeing:
 			continue
 		var d := screen(threat_point(t)).distance_to(pos)
+		if t.type == "trash":  # its tag lands on the knot, but the sack below it is what gets clicked
+			d = minf(d, screen(Vector3(t.x, 0.3, t.z)).distance_to(pos))
 		if d < best_d:
 			best_d = d
 			best = {"type": "clickThreat", "id": t.id}
