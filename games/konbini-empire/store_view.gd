@@ -11855,6 +11855,31 @@ func text(at: Vector2, s: String, px: int, c: Color, w := 0.0, outline := Color(
 	overlay.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, c)
 
 
+## r moved the shortest way up, aside or down (down counting double) off the rects in avoid it lands on.
+func clear_of(r: Rect2, avoid: Array, depth := 3) -> Rect2:
+	var hit: Array = avoid.filter(func(o): return r.grow(1.0).intersects(o))
+	if hit.is_empty():
+		return r
+	var best := Rect2()
+	var far := INF
+	for o: Rect2 in hit:
+		for c in [Vector2(r.position.x, o.position.y - r.size.y - 2.0), Vector2(o.position.x - r.size.x - 2.0, r.position.y),
+				Vector2(o.end.x + 2.0, r.position.y), Vector2(r.position.x, o.end.y + 2.0)]:
+			var cand := Rect2(c, r.size)
+			var d: float = c.distance_to(r.position) * (2.0 if c.y > r.position.y else 1.0)
+			if d < far and not avoid.any(func(q): return cand.grow(1.0).intersects(q)):
+				best = cand
+				far = d
+	if best.has_area():
+		return best
+	var top: Rect2 = hit[0]
+	for o: Rect2 in hit:
+		if o.position.y < top.position.y:
+			top = o
+	var up := Rect2(Vector2(r.position.x, top.position.y - r.size.y - 2.0), r.size)
+	return clear_of(up, avoid, depth - 1) if depth > 0 else up
+
+
 ## A threat tag's pip tray across threats ts: 9 px a hit, a 4 px gap between threats.
 func tray_width(ts: Array) -> float:
 	var n := 0
@@ -12058,14 +12083,27 @@ func draw_street() -> void:
 			overlay.draw_rect(Rect2(gauge.position + Vector2(roundf(gauge.size.x * q) - 0.5, 1), Vector2(1, gauge.size.y - 2)), Color(0.3, 0.2, 0.1, 0.35))
 	else:
 		pill(sign_at, def.name + "  (closed)", 13, Color("a99f8c"))
-	# shelves once they've sold some: a shelf tag with the product and its stock bar, red when low
+	# where each till's prompt and checkout bar show: the shelf tags never sit under them, nor threat tags over them
+	var tills: Array = []
+	for reg in st.registers:
+		if reg.active:
+			var rp: Vector2 = Sim.REGISTERS[reg.id].pos
+			var at := screen_room(Vector3(rp.x, COUNTER_H + 0.6, rp.y))
+			tills.append(pill_rect(at + Vector2(0, -24), "Ring up!", 11).merge(Rect2(at + Vector2(-20, -16), Vector2(40, 9))))
+	# shelves once they've sold some: a shelf tag with the product and its stock bar, red when low. Every line's tag is
+	# laid out whether it shows or not, each stepping clear of the tills and the tags before it, so none moves as stock
+	# comes and goes and none covers another
+	var shelf_tags: Array = []
+	var laid: Array = tills.duplicate()
 	for pid in st.products:
 		var p: Dictionary = st.products[pid]
 		var sp: Vector2 = Sim.SLOTS[Sim.PRODUCTS[pid].slot].pos
-		var at := screen_room(Vector3(sp.x, 0.05, sp.y + 0.5))
+		var tag := clear_of(Rect2(screen_room(Vector3(sp.x, 0.05, sp.y + 0.5)) + Vector2(-25, -6), Vector2(50, 18)), laid)
+		laid.append(tag)
+		var at := tag.position + Vector2(25, 6)
 		var frac: float = float(p.stock) / p.capacity
 		if frac < 1.0:
-			var tag := Rect2(at + Vector2(-25, -6), Vector2(50, 18))
+			shelf_tags.append(tag)
 			overlay.draw_style_box(round_box(Color(0.42, 0.3, 0.15, 0.3), 9), Rect2(tag.position + Vector2(0, 2), tag.size))
 			overlay.draw_style_box(round_box(Color(1.0, 0.98, 0.92, 0.97), 9), tag)
 			var ic: Array = Sim.PRODUCTS[pid].icon
@@ -12074,6 +12112,7 @@ func draw_street() -> void:
 			bar(Rect2(tag.position + Vector2(22, 7), Vector2(23, 4)), frac, Color("e05a4e") if frac < Sim.LOW_STOCK else Color("3fb59a"), Color(0.42, 0.3, 0.15, 0.28))
 		if p.stock == 0:
 			pill(at + Vector2(0, 30), "Empty", 11, Color("e05a4e"))
+			shelf_tags.append(pill_rect(at + Vector2(0, 30), "Empty", 11))
 	# registers: who's at the till, how far the checkout is; a waiting customer with no cashier needs you
 	for reg in st.registers:
 		if not reg.active:
@@ -12126,7 +12165,8 @@ func draw_street() -> void:
 		g.home = top
 		g.box = Rect2(top.x - w / 2, top.y - font.get_ascent(11) - 2, w, font.get_ascent(11) + 2 + below)
 	tags.sort_custom(func(p, q): return p.home.y > q.home.y or (p.home.y == q.home.y and p.t.id < q.t.id))
-	var placed: Array = hud_dock.duplicate()
+	var fixed: Array = hud_dock + tills + shelf_tags
+	var placed: Array = fixed.duplicate()
 	var over: Array = hud_top + [Rect2(8, 8, 196, 82), Rect2(sign_at + Vector2(-(bw + 50) / 2 - 20, 12 - ph), Vector2(bw + 76, ph + 6))]
 	if hud_card.has_area():
 		over.append(hud_card.grow(3.0))
@@ -12136,16 +12176,23 @@ func draw_street() -> void:
 		var box: Rect2 = g.box
 		box.position.x = clampf(box.position.x, 4.0, overlay.size.x - box.size.x - 4.0)
 		var moved := true
-		while moved:
+		var tries := 0
+		while moved and tries < 24:
 			moved = false
-			for o in placed:
-				if box.grow(2.0).intersects(o):
-					box.position.y = o.position.y - box.size.y - 3.0
+			tries += 1
+			for k in placed.size():
+				if box.grow(2.0).intersects(placed[k]):
+					# off a shelf tag or a till by the shortest way, which may be aside; up off anything else
+					if k >= hud_dock.size() and k < fixed.size():
+						box = clear_of(box.grow(2.0), placed).grow(-2.0)
+					else:
+						box.position.y = placed[k].position.y - box.size.y - 3.0
 					moved = true
+					break
 		# stacked over a tag that hides where its own stem lands: it stands beside that tag on its threat's side instead,
 		# its stem down to the threat itself
 		var aim: Vector2 = g.home + Vector2(0, 2)
-		var cover: Array = placed.slice(hud_dock.size()).filter(func(o): return o.has_point(aim))
+		var cover: Array = placed.slice(fixed.size()).filter(func(o): return o.has_point(aim))
 		var seen: bool = not (placed + over).any(func(o): return o.has_point(g.pts[0]))
 		if g.pts.size() == 1 and not cover.is_empty() and seen:
 			var o: Rect2 = cover[0]
@@ -12282,7 +12329,7 @@ func draw_street() -> void:
 			overlay.draw_arc(at, 16.0, 0.0, TAU, 24, Color(1, 1, 1, 0.9), 2.0)
 	# floaters in bold on a cream rim, popping in and fading out; newest first, each steps up clear of the tags, the
 	# rival's plate and the newer floaters, so a sale and its combo or a run of poached walkers stack as a column
-	marks += placed.slice(hud_dock.size())
+	marks += placed.slice(fixed.size())
 	if warn_box.has_area():
 		marks.append(warn_box)
 	for i in range(floaters.size() - 1, -1, -1):
