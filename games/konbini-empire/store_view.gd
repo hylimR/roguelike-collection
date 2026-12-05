@@ -1453,7 +1453,8 @@ var tone_flip := false  # box_into and turned_box_into shade for a mesh that wil
 var car_lamp_tex: ImageTexture  # the vehicles sheet's lamps lit, frame for frame, over a clear ground
 var car_snow_tex: ImageTexture  # the vehicles sheet's parked cars with snow on their tops, over a clear ground
 var winter_tex: ImageTexture  # the outdoor sheet with its trees bare and its evergreens snowed, for a cold snap
-var set_trees: Array = []  # the street set's trees and bushes, which swap to winter_tex on a cold snap
+var summer_tex: ImageTexture  # the outdoor sheet with the cherry, the maple and the autumn bush in green leaf, for summer days
+var set_trees: Array = []  # the street set's trees and bushes, which swap to winter_tex or summer_tex on a weather day
 var tv: Node3D  # the set's TV crew, shown on a TV Feature day
 var crew_tex: Array = []  # the TV crew's reporter and camera operator, painted once over walk.png frames
 var health: Node3D  # the health centre's wagon and a sanitiser stand, shown on a Health Inspection day
@@ -6315,16 +6316,20 @@ static func car_snow(sheet: Image) -> Image:
 	return img
 
 
-## Every tree and bush in sight bare or snowed while `cold`: the set's sprites and the city's tree MultiMeshes.
-func wintry(cold: bool) -> void:
-	if cold and not winter_tex:
+## Every tree and bush in sight dressed for the day's `season`: bare or snowed in "winter", all in green leaf in "summer",
+## else as the sheet draws them; the set's sprites and the city's tree MultiMeshes.
+func dress_trees(season: String) -> void:
+	if season != "" and not (winter_tex if season == "winter" else summer_tex):
 		var sheet: Image = tex["outdoor"].get_image()
 		sheet.decompress()
 		sheet.convert(Image.FORMAT_RGBA8)
-		var w := winter_trees(sheet)
+		var w := winter_trees(sheet) if season == "winter" else summer_trees(sheet)
 		w.generate_mipmaps()
-		winter_tex = ImageTexture.create_from_image(w)
-	var t: Texture2D = winter_tex if cold else tex["outdoor"]
+		if season == "winter":
+			winter_tex = ImageTexture.create_from_image(w)
+		else:
+			summer_tex = ImageTexture.create_from_image(w)
+	var t: Texture2D = {"winter": winter_tex, "summer": summer_tex}.get(season, tex["outdoor"])
 	set_trees = set_trees.filter(func(s): return is_instance_valid(s))
 	for s: Sprite3D in set_trees:
 		if s.texture != t:
@@ -6332,6 +6337,35 @@ func wintry(cold: bool) -> void:
 	for tm in tree_mms:
 		if tm[4].albedo_texture != t:
 			tm[4].albedo_texture = t
+
+
+## The outdoor sheet on a summer day: the maple's red, the cherry's blossom and the autumn bush's orange go green, each
+## leaf pixel taking the green tree's leaf colour of the same rank by brightness, so every clump keeps its light, shade and
+## dark rim; trunks, near-black outlines and the evergreens stay as drawn. The cherry leafs a shade fresher, the bush deeper.
+static func summer_trees(sheet: Image) -> Image:
+	var img := sheet.duplicate()
+	var ramp: Array = []
+	for y in 128:
+		for x in 128:
+			var c := sheet.get_pixel(128 + x, y)
+			if c.a > 0.5 and c.h >= 0.15 and c.h <= 0.5 and c.v > 0.12:
+				ramp.append(c)
+	ramp.sort_custom(func(a: Color, b: Color): return a.get_luminance() < b.get_luminance())
+	for f: int in [0, 2, 5]:
+		var leaves: Array = []
+		for y in 128:
+			for x in 128:
+				var c := sheet.get_pixel(f * 128 + x, y)
+				if c.a > 0.5 and c.v > 0.12 and (c.h >= 0.8 or c.h < 0.02 or c.s > 0.8 and c.h < 0.16):
+					leaves.append(Vector3(c.get_luminance(), x, y))
+		leaves.sort()
+		var lean: float = {0: 0.0, 2: 0.08, 5: -0.08}[f]
+		for i in leaves.size():
+			var q: Vector3 = leaves[i]
+			var k := clampf(float(i) / leaves.size() + lean, 0.0, 1.0)
+			var g: Color = ramp[int(k * (ramp.size() - 1))]
+			img.set_pixel(f * 128 + int(q.y), int(q.z), Color(g, sheet.get_pixel(f * 128 + int(q.y), int(q.z)).a))
+	return img
 
 
 ## The outdoor sheet's trees and bushes in a cold snap, drawn on its 2 px grid: the maple, the green tree and the cherry
@@ -11671,7 +11705,8 @@ func _process(delta: float) -> void:
 		building_mat.set_shader_parameter("snow", 1.0 if cold else 0.0)
 		for sn in lm_snow:
 			sn.visible = cold
-		wintry(cold)
+		var season := "winter" if cold else ("summer" if mode == "store" and not branch.is_empty() and branch.event != null and branch.event.id in ["heatwave", "festival"] else "")
+		dress_trees(season)
 		if fit_pins > 0 and mode == "city" and not hud_keep.is_empty():
 			fit_pins -= 1
 			clear_hud()
