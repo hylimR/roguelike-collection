@@ -6669,8 +6669,8 @@ func yatai(node: Node3D, paper: StandardMaterial3D) -> void:
 	var wood := Color("8a5a34")
 	var red := Color("d6402e")
 	var cream := Color("f4ead6")
-	const X0 := -1.5
-	const X1 := 0.4
+	const X0 := -1.88
+	const X1 := 0.02
 	const ZB := -13.7  # the back
 	const ZF := -11.35  # the counter's front
 	for c in [Vector2(X0, ZB), Vector2(X1, ZB), Vector2(X0, ZF), Vector2(X1, ZF)]:
