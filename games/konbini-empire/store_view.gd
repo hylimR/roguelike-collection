@@ -1435,6 +1435,8 @@ var flood_mat: StandardMaterial3D  # your car park's floodlight on the bays
 var sign_glow_mat: StandardMaterial3D  # the glow round your lit pole sign
 var fascia_glows: Array = []  # [weakref to the glow round a rival's lit fascia, its chain's colour]
 var fascia_glow_tex: ImageTexture
+var neon_glows: Array = []  # [material, colour, alpha by day, after dark]: your neon sign's tubes, the halo round its board and its wash down the wall
+var neon_tex := {}  # board width -> [its face with the tubes unlit, their glow]
 var snow_tex: ImageTexture  # patchy settled snow, tiled 8 m
 var snow_roof_tex: ImageTexture  # snow blanketing a roof, bare in only a few melted holes, tiled 8 m
 var snow_walk_tex: ImageTexture  # a sidewalk's snow across its 3.5 m from wall to kerb, tiled 8 m along it
@@ -1956,6 +1958,8 @@ func update_light() -> void:
 		m.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
 		m.set_shader_parameter("flood", Vector3(SHOP_LIGHT.r, SHOP_LIGHT.g, SHOP_LIGHT.b) * lamps * on)
 	sign_glow_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.7 * lamps * on)
+	for e in neon_glows:
+		e[0].albedo_color = e[1] * Color(1, 1, 1, lerpf(e[2], e[3], lamps) * on)
 	flood_glare_mat.albedo_color = Color(0.94, 0.98, 1.0, 0.95 * lamps * on)
 	var lit := maxf(night, smoothstep(17.6, 19.0, h))  # a matsuri's lanterns are lit by sunset, not at full dark
 	festive_mats = festive_mats.filter(func(e): return e[0].get_ref() != null)
@@ -8208,6 +8212,7 @@ func build_set() -> void:
 	slot_goods.clear()
 	pools.clear()
 	set_sign_mats.clear()
+	neon_glows.clear()
 	room_dim = Color.WHITE  # the new fittings are built lit; update_power dims them again if the power is still out
 	set_cars.clear()
 	var b := branch
@@ -10605,10 +10610,8 @@ func build_room() -> void:
 	# inside facilities
 	if st.facilities.has("atm"):  # in the front corner facing the door, its side to the right stub
 		prop(room, "atm", Vector3(6.1, 0, 3.95))
-	if st.facilities.has("neon"):  # the shopfront is the cut-away side, so the sign tops the back wall: a lit tube on a dark board
-		var sw := minf(6.0, w - 1.0)
-		block(room, Vector3(sw, 0.62, 0.12), Vector3(cx, wall_h + 0.45, -4.62), Color("2b2d42"))
-		block(room, Vector3(sw - 0.24, 0.34, 0.04), Vector3(cx, wall_h + 0.45, -4.54), Color("ff4fa0"))
+	if st.facilities.has("neon"):  # the shopfront is the cut-away side, so the sign tops the back wall
+		neon_sign(cx, minf(6.0, w - 1.0), wall_h + 0.14)
 	var inside := {"maneki": ["perks", 9, Vector3(4.5, COUNTER_H, 1.75)], "camera": ["perks", 6, Vector3(5.6, 2.5, -4.35)]}
 	for f in st.facilities:
 		if inside.has(f):
@@ -10618,6 +10621,110 @@ func build_room() -> void:
 			var s := sprite(e[0], Rect2(e[1] * cell, 0, cell, cell), px)
 			s.position = e[2] + Vector3(0, cell / 2.0 * px, 0)
 			room.add_child(s)
+
+
+## Neon Sign on the back wall's coping (top at y), as its card shows it: OPEN in pink tube and 24 in cyan inside a
+## pink frame on a dark board stood on two feet. By day the tubes are dusty coloured glass, faintly lit; after dark
+## they burn hot in a haze of their colour over the board, with a pink halo round it and a pink cast down the wall below.
+func neon_sign(cx: float, sw: float, y: float) -> void:
+	const H := 0.875
+	const Z := -4.62
+	for k: float in [-1.0, 1.0]:
+		block(room, Vector3(0.1, 0.05, 0.08), Vector3(cx + k * sw * 0.35, y + 0.025, Z), Color("3a3c48"))
+	var mid := y + 0.05 + H / 2
+	block(room, Vector3(sw, H, 0.12), Vector3(cx, mid, Z), Color("2b2d42"))
+	var key := snappedf(sw, 0.01)
+	if not neon_tex.has(key):
+		neon_tex[key] = neon_faces(sw)
+	var pink := Color("ff4fa0")
+	var face := mat(Color.WHITE, neon_tex[key][0], true)
+	face.texture_repeat = false
+	var glow := pool_mat.duplicate() as StandardMaterial3D
+	glow.albedo_texture = neon_tex[key][1]
+	glow.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var halo := pool_mat.duplicate() as StandardMaterial3D
+	halo.albedo_texture = fascia_glow_tex
+	var wash := pool_mat.duplicate() as StandardMaterial3D
+	wash.blend_mode = BaseMaterial3D.BLEND_MODE_MIX  # the cream wall is too pale for added light to show
+	var fall := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+	for py in 16:
+		for px in 32:
+			var u := (px + 0.5) / 32.0
+			fall.set_pixel(px, py, Color(1, 1, 1, pow(1.0 - (py + 0.5) / 16.0, 1.5) * smoothstep(0.0, 0.2, minf(u, 1.0 - u))))
+	wash.albedo_texture = ImageTexture.create_from_image(fall)
+	for e in [[face, Vector2(sw, H), Vector3(cx, mid, Z + 0.07)], [glow, Vector2(sw, H), Vector3(cx, mid, Z + 0.08)],
+			[halo, Vector2(sw + 3.2, H + 1.6), Vector3(cx, mid, Z - 0.08)], [wash, Vector2(sw + 1.0, 1.0), Vector3(cx, y - 0.64, -4.47)]]:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = e[1]
+		mi.mesh = q
+		mi.material_override = e[0]
+		mi.position = e[2]
+		room.add_child(mi)
+	neon_glows.append_array([[glow, Color.WHITE, 0.3, 1.0], [halo, pink, 0.0, 0.9], [wash, pink, 0.0, 0.55]])
+	for e in neon_glows:
+		e[0].albedo_color = e[1] * Color(1, 1, 1, lerpf(e[2], e[3], lamps) * (1.0 if room_dim == Color.WHITE else 0.0))
+
+
+## The neon board's face at 32 px a metre and its tubes' glow, laid over it additively: the tubes as 2 px strokes
+## (the card's 5x7 letters doubled), each casting a 1 px shadow down and right onto the board it stands off.
+func neon_faces(sw: float) -> Array:
+	var glyphs := {
+		"O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+		"P": ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+		"E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+		"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+		"2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+		"4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+	}
+	var pink := Color("ff4fa0")
+	var cyan := Color("3fd8ff")
+	var w := roundi(sw * 32.0)
+	const H := 28
+	var tube := {}
+	for x in range(4, w - 4):
+		tube[Vector2i(x, 3)] = pink
+		tube[Vector2i(x, H - 4)] = pink
+	for y in range(4, H - 4):
+		tube[Vector2i(3, y)] = pink
+		tube[Vector2i(w - 4, y)] = pink
+	var x0 := (w - 88) / 2
+	for word in [["OPEN", x0, pink], ["24", x0 + 64, cyan]]:
+		for k in word[0].length():
+			var rows: Array = glyphs[word[0][k]]
+			for r in 7:
+				for col in 5:
+					if rows[r][col] == "#":
+						for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+							tube[Vector2i(word[1] + k * 14 + col * 2, 7 + r * 2) + d] = word[2]
+	var near := {}  # each pixel round the tubes -> [how far to the nearest tube, its colour]
+	for t: Vector2i in tube:
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var l := Vector2(dx, dy).length()
+				var q := t + Vector2i(dx, dy)
+				if l < 3.2 and (not near.has(q) or l < near[q][0]):
+					near[q] = [l, tube[t]]
+	var board := Color("2b2d42")
+	var face := Image.create(w, H, false, Image.FORMAT_RGBA8)
+	var glow := Image.create(w, H, false, Image.FORMAT_RGBA8)
+	for y in H:
+		for x in w:
+			var q := Vector2i(x, y)
+			var edge := mini(mini(x, w - 1 - x), mini(y, H - 1 - y))
+			var c := Color("15161f") if edge == 0 else board.lightened(0.12) if y == 1 else board.darkened(0.25) if y == H - 2 else board
+			var g := Color(0, 0, 0, 0)
+			if tube.has(q):
+				c = tube[q].lerp(Color("8a8696"), 0.5)
+				g = Color(tube[q].lerp(Color.WHITE, 0.35), 0.8)
+			elif edge > 0:
+				if tube.has(q - Vector2i(1, 1)):
+					c = board.darkened(0.35)
+				if near.has(q):
+					g = Color(near[q][1], 0.7 * pow(1.0 - near[q][0] / 3.2, 1.5))
+			face.set_pixel(x, y, c)
+			glow.set_pixel(x, y, g)
+	return [ImageTexture.create_from_image(face), ImageTexture.create_from_image(glow)]
 
 
 ## The till counter (x 4.075-4.925, z -3.4-1.9) as one mesh, its clerks' side to the camera: open bays under a
