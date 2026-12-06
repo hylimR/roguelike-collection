@@ -12204,22 +12204,28 @@ func draw_street() -> void:
 	var laid: Array = tills.duplicate()
 	for pid in st.products:
 		var p: Dictionary = st.products[pid]
-		var sp: Vector2 = Sim.SLOTS[Sim.PRODUCTS[pid].slot].pos
-		var tag := clear_of(Rect2(screen_room(Vector3(sp.x, 0.05, sp.y + 0.5)) + Vector2(-25, -6), Vector2(50, 18)), laid)
+		var slot: Dictionary = Sim.SLOTS[Sim.PRODUCTS[pid].slot]
+		var sp: Vector2 = slot.pos
+		# in front of the shelf, or for one backed onto the shopfront (the rack) out where shoppers stand, so its tag stays in the shop
+		var tz: float = slot.pick.y - 0.5 if slot.has("pick") and slot.pick.y < sp.y else sp.y + 0.5
+		var tag := clear_of(Rect2(screen_room(Vector3(sp.x, 0.05, tz)) + Vector2(-25, -6), Vector2(50, 18)), laid)
 		laid.append(tag)
-		var at := tag.position + Vector2(25, 6)
 		var frac: float = float(p.stock) / p.capacity
 		if frac < 1.0:
 			shelf_tags.append(tag)
+			var empty: bool = p.stock == 0
 			overlay.draw_style_box(round_box(Color(0.42, 0.3, 0.15, 0.3), 9), Rect2(tag.position + Vector2(0, 2), tag.size))
-			overlay.draw_style_box(round_box(Color(1.0, 0.98, 0.92, 0.97), 9), tag)
+			overlay.draw_style_box(round_box(Color("e05a4e") if empty else Color(1.0, 0.98, 0.92, 0.97), 9), tag)
 			var ic: Array = Sim.PRODUCTS[pid].icon
 			var cell: int = {"products": ITEM, "perks": 80, "decor": DECOR}[ic[0]]
+			if empty:  # the icon on a cream disc so it still reads on the red
+				overlay.draw_circle(tag.position + Vector2(11, 9), 8.5, Color(1.0, 0.98, 0.92))
 			overlay.draw_texture_rect_region(tex[ic[0]], Rect2(tag.position + Vector2(3, 1), Vector2(16, 16)), Rect2(ic[1] * cell, 0, cell, cell))
-			bar(Rect2(tag.position + Vector2(22, 7), Vector2(23, 4)), frac, Color("e05a4e") if frac < Sim.LOW_STOCK else Color("3fb59a"), Color(0.42, 0.3, 0.15, 0.28))
-		if p.stock == 0:
-			pill(at + Vector2(0, 30), "Empty", 11, Color("e05a4e"))
-			shelf_tags.append(pill_rect(at + Vector2(0, 30), "Empty", 11))
+			if empty:
+				var w := font.get_string_size("Empty", HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+				overlay.draw_string(font, (tag.position + Vector2(34 - w / 2, 13)).round(), "Empty", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+			else:
+				bar(Rect2(tag.position + Vector2(22, 7), Vector2(23, 4)), frac, Color("e05a4e") if frac < Sim.LOW_STOCK else Color("3fb59a"), Color(0.42, 0.3, 0.15, 0.28))
 	# registers: who's at the till, how far the checkout is; a waiting customer with no cashier needs you
 	for reg in st.registers:
 		if not reg.active:
