@@ -1451,6 +1451,9 @@ var tv_key_mat: StandardMaterial3D  # the TV crew's light thrown along your shop
 var festive_mats: Array = []  # [weakref to a matsuri lantern's or the yatai's material, its colour, how far it lights up]
 var works: Node3D  # the set's roadworks, shown on a Roadworks day
 var works_glow_mat: StandardMaterial3D  # the works' flashing lamps and arrow board after dark
+var works_chase_mat: StandardMaterial3D  # the halos of the lamps on the cones, each lit in turn by its instance colour
+var works_floor_mat: StandardMaterial3D  # the works' lamps' and arrow board's light on the road, by instance colour
+var works_lights: Array = []  # [cone lenses, their halos, the light on the road] multimeshes, recoloured every frame
 var tone_flip := false  # box_into and turned_box_into shade for a mesh that will stand turned half round
 var car_lamp_tex: ImageTexture  # the vehicles sheet's lamps lit, frame for frame, over a clear ground
 var car_snow_tex: ImageTexture  # the vehicles sheet's parked cars with snow on their tops, over a clear ground
@@ -1564,6 +1567,10 @@ func _ready() -> void:
 	lantern_pool_mat = pool_mat.duplicate()
 	stall_glow_mat = pool_mat.duplicate()
 	works_glow_mat = halo_mat.duplicate()
+	works_chase_mat = halo_mat.duplicate()
+	works_chase_mat.vertex_color_use_as_albedo = true
+	works_floor_mat = pool_mat.duplicate()
+	works_floor_mat.vertex_color_use_as_albedo = true
 	var fall := Image.create(64, 32, false, Image.FORMAT_RGBA8)
 	for y in 32:
 		for x in 64:
@@ -6855,7 +6862,9 @@ func noren(node: Node3D, at: Vector3, w: float) -> void:
 
 
 ## Roadworks: a stretch of the near kerb lane fenced off with striped barricades, cones on a striped bar, steel plates
-## over a trench, and an arrow board turning traffic out; their red lamps and the arrow flash after dark. Where wide
+## over a trench, and an arrow board turning traffic out. After dark the barricades' red lamps flash, a lamp on each
+## cone lights in turn running down the line the way traffic is turned, and they and the arrow board throw their
+## light on the road round them. Where wide
 ## mouths leave no clear kerb near the middle of the view, they take the far kerb lane by your shop instead, turned
 ## half round to face that lane's traffic. On the near kerb they slide along until no lamp or pole on the sidewalk in
 ## front stands across the trench and its spoil heap. Built hidden.
@@ -6863,6 +6872,7 @@ func roadworks(near_gaps: Array, far_gaps: Array) -> Node3D:
 	var node := Node3D.new()
 	node.visible = false
 	set_node.add_child(node)
+	works_lights = []
 	const L := 7.6
 	# the x each upright on the near sidewalk hides at the trench's depth (the view looks down x - z), measured from the
 	# works' start: the spoil heap and trench, with their clods and the pole's own width, take 2.9..6.2 of it
@@ -7139,11 +7149,37 @@ func roadworks(near_gaps: Array, far_gaps: Array) -> Node3D:
 		face.rotation.y = PI / 2 if side == 0 else -PI / 2
 		face.position = Vector3(ab + 0.065 if side == 0 else ab - 0.145, 1.64, 3.12)
 		body.add_child(face)
-	var gm := multimesh(QuadMesh.new(), lamps.size() + 1)
+	var gm := multimesh(QuadMesh.new(), lamps.size() + 2)
 	for i in lamps.size():
 		gm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(1.2, 1.2, 1.2)), lamps[i]))
 	gm.set_instance_transform(lamps.size(), Transform3D(Basis().scaled(Vector3(2.2, 2.2, 2.2)), Vector3(ab + 0.2, 1.64, 3.12)))
+	gm.set_instance_transform(lamps.size() + 1, Transform3D(Basis().scaled(Vector3(1.6, 1.6, 1.6)), Vector3(ab - 0.3, 1.64, 3.12)))  # the back's flashers
 	mm_node(gm, works_glow_mat, body)
+	# a lamp clipped on each cone's tip, a red lens on a black collar, haloed when lit; and the light the works throw
+	# on the road, a red pool round each lamp and an amber one round the arrow board
+	var lens := multimesh(shaded_box(), cones.size(), true)
+	var ch := multimesh(QuadMesh.new(), cones.size(), true)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE
+	var fl := multimesh(pm, cones.size() + lamps.size() + 1, true)
+	var collar := multimesh(shaded_box(), cones.size())
+	for i in cones.size():
+		collar.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.09, 0.035, 0.09)), cones[i] + Vector3(0, 0.71, 0)))
+		lens.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.075, 0.07, 0.075)), cones[i] + Vector3(0, 0.76, 0)))
+		ch.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.9, 0.9, 0.9)), cones[i] + Vector3(0, 0.76, 0)))
+		fl.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(1.5, 1.0, 1.5)), Vector3(cones[i].x, -0.012, cones[i].z)))
+	for i in lamps.size():
+		fl.set_instance_transform(cones.size() + i, Transform3D(Basis().scaled(Vector3(2.6, 1.0, 2.6)), Vector3(lamps[i].x, -0.012, lamps[i].z)))
+	fl.set_instance_transform(cones.size() + lamps.size(), Transform3D(Basis().scaled(Vector3(4.2, 1.0, 3.4)), Vector3(ab, -0.012, 3.12)))
+	mm_node(collar, mat(Color("232326")), body)
+	var lm2 := mat(Color.WHITE)
+	lm2.vertex_color_use_as_albedo = true
+	lm2.vertex_color_is_srgb = true
+	light_up(lm2, 1.0)
+	mm_node(lens, lm2, body)
+	mm_node(ch, works_chase_mat, body)
+	mm_node(fl, works_floor_mat, body)
+	works_lights = [lens, ch, fl]
 	if far:
 		body.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(2.0 * x0 + L, 0, 0))
 	cast(node, spot.call(Vector2(ab, 3.12)), 0.0, 0.44, 0.6)
@@ -11830,7 +11866,22 @@ func _process(delta: float) -> void:
 		if works:
 			works.visible = branch.event != null and branch.event.id == "roadworks"
 			if works.visible:
-				works_glow_mat.albedo_color = Color(1.0, 0.45, 0.2, (0.9 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.5 else 0.45) * night)
+				var t := Time.get_ticks_msec() / 1000.0
+				var blink := fmod(t, 0.9) < 0.5
+				works_glow_mat.albedo_color = Color(1.0, 0.45, 0.2, (0.9 if blink else 0.45) * night)
+				works_chase_mat.albedo_color = Color(1, 1, 1, night)
+				works_floor_mat.albedo_color = Color(1, 1, 1, night)
+				if not works_lights.is_empty():
+					var n: int = works_lights[0].instance_count
+					var at := n - 1 - int(t / 0.14) % (n + 3)  # from the arrow board's end down the line
+					for i in n:
+						var on := i == at
+						works_lights[0].set_instance_color(i, Color("5a1a14").lerp(Color("ff7a52"), night) if on else Color("5a1a14"))
+						works_lights[1].set_instance_color(i, Color(1.0, 0.32, 0.16, 1.0 if on else 0.0))
+						works_lights[2].set_instance_color(i, Color(1.0, 0.22, 0.1, 0.7 if on else 0.0))
+					for i in works_lights[2].instance_count - n - 1:
+						works_lights[2].set_instance_color(n + i, Color(1.0, 0.25, 0.12, 0.8 if blink else 0.35))
+					works_lights[2].set_instance_color(works_lights[2].instance_count - 1, Color(1.0, 0.62, 0.22, 0.8))
 		if tv:
 			tv.visible = branch.event != null and branch.event.id == "tv"
 		if health:
