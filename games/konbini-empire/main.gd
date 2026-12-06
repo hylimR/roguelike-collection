@@ -32,7 +32,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
 	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
-	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["perks", 1], "r_academy": ["walk", 10],
+	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["drawn", "tv_ad"], "r_academy": ["walk", 10],
 }
 const ROLE_ICON := {"cashier": "TILL", "stocker": "STOCK", "cleaner": "CLEAN", "guard": "GUARD", "promoter": "PROMO"}
 const ROLE_COLOR := {"cashier": Color("e98a1d"), "stocker": Color("3f9e4a"), "cleaner": Color("3a9bd9"), "guard": Color("7a68c8"), "promoter": Color("e0609a")}
@@ -2858,6 +2858,78 @@ func upsell_basket() -> ImageTexture:
 				img.set_pixel(x, y, fill[v])
 			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
 				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## National Ad Campaign's picture, in the sprites' chunky pixels: an old television on its legs showing your ad, the
+## orange ring logo over the chain's bands across the screen, as broadcast waves ripple off its rabbit-ear aerials.
+func tv_ad() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	var waves := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			for t: Vector2 in [Vector2(12.5, 8.0), Vector2(27.5, 8.0)]:
+				var a := t - Vector2(20.0, 13.0)
+				var u := clampf((p - Vector2(20.0, 13.0)).dot(a) / a.length_squared(), 0.0, 1.0)
+				if (p - Vector2(20.0, 13.0) - a * u).length() < 0.6:
+					c = Color("9aa4ac")  # the aerials
+				if (p - t).length() < 1.3:
+					c = Color("c9d1d6")
+				var w := p - t
+				for r: float in [3.6, 6.0]:
+					if absf(w.length() - r) < 0.75 and w.normalized().dot(Vector2(signf(t.x - 20.0), -1.0).normalized()) > 0.7:
+						waves[Vector2i(x, y)] = Color("e8a317") if r < 4.0 else Color("f6c94a")  # the broadcast going out, unoutlined
+			if x >= 9 and x <= 30 and y >= 33 and y <= 37 and (x <= 11 or x >= 28):
+				c = Color("6e4a28")  # the legs
+			var q := (p - Vector2(20.0, 24.0)).abs() - Vector2(15.0, 8.5)
+			if (q.max(Vector2.ZERO)).length() < 2.0:
+				c = Color("c9824a") if p.y < 30.0 else Color("a8683a")  # the wooden cabinet
+				if p.x > 34.0 or p.y > 32.0:
+					c = Color("8f5a2f")
+			var s := (p - Vector2(16.0, 24.0)).abs() - Vector2(9.0, 5.5)
+			var sr := (s.max(Vector2.ZERO)).length()
+			if sr < 1.5:
+				c = Color("2b303c")  # the screen's bezel
+			if sr < 0.5 and s.x < 0.5 and s.y < 0.5:
+				var v := p - Vector2(16.0, 24.0)
+				c = Color("bfe6f2").lerp(Color("eaf7e8"), (v.y + 6.0) / 12.0)
+				if v.y > 2.6:
+					c = Color("f08a24") if v.y < 4.2 else Color("2f9e5a")  # the chain's bands
+				var o := (v - Vector2(0.0, -1.0)).length()
+				if o < 4.0 and o > 2.2:
+					c = Color("f08a24")  # the logo's ring
+				elif o <= 2.2 and absf(v.x) < 1.3 and absf(v.y + 1.0) < 1.3:
+					c = Color("2f9e5a")
+				if y % 2 == 1:
+					c = c.darkened(0.06)  # scanlines
+				if v.x + v.y < -8.0 and v.x + v.y > -10.0:
+					c = c.lerp(Color.WHITE, 0.6)  # a glint off the glass
+			if x >= 29 and x <= 32:
+				if (p - Vector2(31.0, 19.0)).length() < 1.6 or (p - Vector2(31.0, 24.0)).length() < 1.6:
+					c = Color("e9e2d2") if p.x < 31.0 else Color("b8ad98")  # the dials
+				elif y >= 27 and y <= 31 and y % 2 == 1:
+					c = Color("5c3a1e")  # the speaker's slots
+			if (p - Vector2(31.0, 15.6)).length() < 0.9:
+				c = Color("e8413c")  # on air
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	for v: Vector2i in waves:
+		if not fill.has(v):
+			img.set_pixel(v.x, v.y, waves[v])
 	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
