@@ -8674,8 +8674,12 @@ func build_set() -> void:
 		[8, Vector2(-2.75, -12.3)], [8, Vector2(-2.75, -13.5)]]
 	if b.quirk == "busStop":
 		props_at.append([11, Vector2(-24.5, -4.4)])
+	# downtown the avenue is lined with one kind of street tree, green zelkova, like the city's own hub and office blocks,
+	# rather than a cherry in blossom and a maple in autumn red under the towers and neon
+	var avenue := type in ["hub", "office", "nightlife", "luxury"]
 	wall_bikes = Node3D.new()
 	set_node.add_child(wall_bikes)
+	var ti := 0
 	for p in props_at:
 		if p[1].x < street_x.x + 0.5 or p[1].x > street_x.y - 0.5 or in_gaps(p[1].x, far_gaps if p[1].y < 0.0 else near_gaps) or in_gaps(p[1].x, under[0] if p[1].y < 0.0 else under[1]):
 			continue
@@ -8685,7 +8689,12 @@ func build_set() -> void:
 		if p[0] <= 2:  # a tree stands in its pit, the grate's long side along the kerb, its trunk's foot drawn a little in
 			plane(set_node, Vector2(1.2, 0.9), Vector3(p[1].x, -0.041, p[1].y - 0.2), tree_pit())
 		var host: Node3D = wall_bikes if p[0] == 8 else set_node
+		if avenue and p[0] <= 2:
+			p = [1, p[1]]
 		var s := sprite("outdoor", Rect2(p[0] * OUTDOOR, 0, OUTDOOR, OUTDOOR), OUTDOOR_PX * OUTDOOR_SCALE[p[0]] * 0.55)
+		if avenue and p[0] == 1:  # every other one mirrored, so the row isn't one tree stamped down the kerb
+			s.flip_h = ti % 2 == 1
+			ti += 1
 		s.position = Vector3(p[1].x, OUTDOOR / 2.0 * OUTDOOR_PX * OUTDOOR_SCALE[p[0]] * 0.55 - 0.05, p[1].y)
 		host.add_child(s)
 		lit_sprites.append(s)
