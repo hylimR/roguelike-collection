@@ -31,7 +31,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
-	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["perks", 11], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
+	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["drawn", "war_chest"], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
 	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["drawn", "tv_ad"], "r_academy": ["walk", 10],
 }
 const ROLE_ICON := {"cashier": "TILL", "stocker": "STOCK", "cleaner": "CLEAN", "guard": "GUARD", "promoter": "PROMO"}
@@ -2930,6 +2930,72 @@ func tv_ad() -> ImageTexture:
 	for v: Vector2i in waves:
 		if not fill.has(v):
 			img.set_pixel(v.x, v.y, waves[v])
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## War Chest's picture, in the sprites' chunky pixels: an iron-bound money chest, its lid thrown back on a heap of gold
+## koban over the brim, a brass lock on its front and one more koban leant on its corner, glinting.
+func war_chest() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var iron := Color("4f5560")
+	var fill := {}
+	var glints := {}
+	var heap := [Vector2(19.5, 10.5), Vector2(14.5, 12.5), Vector2(24.5, 12.5), Vector2(10.0, 15.5), Vector2(19.5, 15.0), Vector2(29.0, 15.5), Vector2(14.5, 18.0), Vector2(24.5, 18.0)]
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if y >= 3 and y <= 15 and absf(p.x - 20.0) < 12.0 - (15 - y) * 0.2:
+				c = Color("6e3a22") if absf(p.x - 20.0) < 9.5 - (15 - y) * 0.2 and y >= 6 else Color("8f4a2a")  # the lid thrown back, its inside dark
+				if y <= 4:
+					c = iron
+			var m := (p.x - 20.0) / 13.5
+			if y < 20 and absf(m) < 1.0 and p.y > 9.0 + m * m * 8.0:
+				c = Color("9c6a1c")  # the heap's gold in shadow between the coins
+			for k: Vector2 in heap:
+				var e := (p - k) / Vector2(2.6, 3.4)
+				if e.length() < 1.0:
+					c = Color("9c6a1c") if e.length() > 0.74 else (Color("ffe08a") if e.x < -0.15 else Color("f2c14e"))
+					if e.length() <= 0.72 and absf(e.y) < 0.12:
+						c = Color("d9a234")  # a koban's stamped band
+			if y >= 17 and y <= 35 and x >= 4 and x <= 35:
+				c = Color("b0673a") if y <= 18 else (Color("7a3d22") if (x - 4) % 6 == 0 else Color("8f4a2a"))  # the rim, then planks
+				if x <= 6 or x >= 33 or y >= 20 and y <= 21 or y >= 33:
+					c = iron if x < 20 or y >= 33 else Color("3f444d")
+					if (x == 5 or x == 34) and (y == 20 or y == 34) or y == 20 and (x - 4) % 6 == 3:
+						c = Color("c9d1d6")  # rivets
+				if y <= 18 and (x <= 6 or x >= 33):
+					c = Color("6b7280")
+			var l := (p - Vector2(20.0, 27.5)).abs() - Vector2(2.8, 3.4)
+			if (l.max(Vector2.ZERO)).length() < 1.0:
+				c = Color("e0b040") if p.x < 20.5 else Color("b8862a")  # the brass lock plate
+				if absf(p.x - 20.0) < 0.6 and absf(p.y - 27.5) < 1.6:
+					c = line  # its keyhole
+			var f := (p - Vector2(34.0, 33.5)) / Vector2(2.8, 3.8)
+			if f.length() < 1.0:
+				c = Color("9c6a1c") if f.length() > 0.74 else (Color("ffe08a") if f.x < -0.15 else Color("f2c14e"))  # a koban leant on its corner
+				if f.length() <= 0.74 and absf(f.y) < 0.12:
+					c = Color("d9a234")
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	for g: Array in [[Vector2i(34, 6), 2], [Vector2i(6, 9), 1]]:
+		for d in range(-g[1], g[1] + 1):
+			glints[g[0] + Vector2i(d, 0)] = Color("fff6d6") if d == 0 else Color("ffe08a")
+			glints[g[0] + Vector2i(0, d)] = Color("fff6d6") if d == 0 else Color("ffe08a")
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	for v: Vector2i in glints:
+		if not fill.has(v):
+			img.set_pixel(v.x, v.y, glints[v])
 	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
