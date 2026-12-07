@@ -12163,6 +12163,17 @@ func draw_street() -> void:
 	var span := rival_span(rv)
 	# the rival's name rides a pin over its roof, like a branch on the city map, so the plate never covers its fascia
 	var roof_at := screen(Vector3((span.x + span.y) / 2, 4.42, -9.4))
+	# a tall store card over the roof's middle would hide the pin and leave the plate floating: it moves along the roof
+	# toward its far end to the first spot clear of the card
+	var card_rim := hud_card.grow(12)
+	var pin_slid := false
+	if card_rim.has_point(roof_at):
+		for k in range(1, 11):
+			var at := screen(Vector3(lerpf((span.x + span.y) / 2, span.x + 0.8, k / 10.0), 4.42, -9.4))
+			if not card_rim.has_point(at):
+				roof_at = at
+				pin_slid = true
+				break
 	var sign_at := roof_at + Vector2(0, -58)
 	var font: Font = bold if bold else get_theme_default_font()
 	var asc := font.get_ascent(13)
@@ -12183,8 +12194,9 @@ func draw_street() -> void:
 	sign_at += slide
 	reach.position += slide
 	if reach.intersects(hud_card):
-		sign_at.y = minf(maxf(sign_at.y, hud_card.end.y + ph - 12), roof_at.y - 22)
-		reach.position.y = sign_at.y + 12 - ph
+		if not pin_slid:  # beside the card, dropping toward the roof would only shorten the stem
+			sign_at.y = minf(maxf(sign_at.y, hud_card.end.y + ph - 12), roof_at.y - 22)
+			reach.position.y = sign_at.y + 12 - ph
 		if reach.intersects(hud_card):
 			sign_at.x -= reach.end.x - hud_card.position.x
 	if sign_at != roof_at + Vector2(0, -58):
