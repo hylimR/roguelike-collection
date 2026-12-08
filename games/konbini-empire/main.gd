@@ -29,7 +29,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
-	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["perks", 10], "bigShelves": ["perks", 2], "vending": ["decor", 2],
+	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["drawn", "second_till"], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
 	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["drawn", "war_chest"], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
 	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["drawn", "tv_ad"], "r_academy": ["walk", 10],
@@ -3236,6 +3236,74 @@ func scan_gun() -> ImageTexture:
 				img.set_pixel(x, y, line)
 			if beam.has(v):
 				img.set_pixel(x, y, img.get_pixel(x, y).blend(beam[v]) if beam[v].a < 1.0 else beam[v])
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Second Register's picture, in the sprites' chunky pixels: two tills side by side on the shop's counter, banded in its
+## orange and green, the old one's display dim on its 1 and the new one's lit green on a 2, glinting.
+func second_till() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var one := [".#.", "##.", ".#.", ".#.", "###"]
+	var two := ["###", "..#", "###", "#..", "###"]
+	var fill := {}
+	for y in n:
+		for x in n:
+			var c := Color(0, 0, 0, 0)
+			if x >= 1 and x <= 38 and y >= 27 and y <= 37:
+				c = Color("fffdf8") if y == 27 else (Color("f4efe4") if y == 28 else Color("efe3c8"))  # the counter, its top lit
+				if y == 29:
+					c = Color("c4bcb0")
+				elif y >= 31 and y <= 32:
+					c = Color("f08a24")
+				elif y >= 33 and y <= 34:
+					c = Color("2f9e5a")
+				elif y >= 36:
+					c = Color("d9ccb0")
+			for t: Array in [[2, false], [21, true]]:
+				var u: int = x - t[0]
+				var lit: bool = t[1]
+				var k := Color(0, 0, 0, 0)
+				if u >= 2 and u <= 13 and y >= 2 and y <= 13:
+					k = Color("8fe39a") if lit else Color("3d4a4a")  # the display, its number in double pixels
+					if u >= 5 and u <= 10 and y >= 3 and y <= 12 and (two if lit else one)[(y - 3) / 2][(u - 5) / 2] == "#":
+						k = Color("1f6b35") if lit else Color("6d8a7a")
+					elif lit and u == 3 and y <= 4 or lit and u == 4 and y == 3:
+						k = Color("c8f5ce")
+				elif u >= 6 and u <= 9 and y >= 14 and y <= 16:
+					k = Color("c4bcb0") if u < 8 else Color("a9a49a")  # its stalk
+				elif u >= 1 and u <= 14 and y >= 17 and y <= 18:
+					k = Color("fffdf8") if y == 17 and lit else Color("f4efe4")
+				elif u >= 0 and u <= 15 and y >= 19 and y <= 26:
+					k = Color("e8e2d4")
+					if y >= 23:
+						k = Color("c4bcb0") if y == 23 else (Color("d8d0c0") if y < 26 else line)  # the drawer
+						if (u == 7 or u == 8) and y >= 24 and y <= 25:
+							k = Color("6b625a")
+					elif y >= 20 and y <= 21 and u >= 1 and u <= 14 and u % 3 != 0:
+						k = [Color("a9a49a"), Color("a9a49a"), Color("e04b3c"), Color("3a7bd5"), Color("f0a020")][u / 3]
+				if k.a > 0.0:
+					c = k if lit else k.darkened(0.08)
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var glints := {}
+	for g: Array in [[Vector2i(19, 8), 2], [Vector2i(38, 4), 1]]:
+		for d in range(-g[1], g[1] + 1):
+			glints[g[0] + Vector2i(d, 0)] = Color("fff6d6") if d == 0 else Color("ffe08a")
+			glints[g[0] + Vector2i(0, d)] = Color("fff6d6") if d == 0 else Color("ffe08a")
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	for v: Vector2i in glints:
+		if not fill.has(v):
+			img.set_pixel(v.x, v.y, glints[v])
 	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
