@@ -3309,6 +3309,63 @@ func second_till() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## The run summary's Days survived picture, in the sprites' chunky pixels: a tear-off day calendar headed in your shop's
+## orange and green on two binder rings, a bold 31 on its page over the stacked sheets' edges, its corner peeling up.
+func day_calendar() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var three := ["###", "..#", "###", "..#", "###"]
+	var one := [".#.", "##.", ".#.", ".#.", "###"]
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if x >= 6 and x <= 33 and y >= 9 and y <= 37:
+				if y <= 14:
+					c = Color("f08a24") if y <= 12 else Color("2f9e5a")  # the header in the stripes
+					if y == 9:
+						c = Color("f7a656")
+				elif y <= 34:
+					c = Color("fffdf8") if x < 30 else Color("f1ebdf")  # the page, its right edge turned from the light
+					if y == 15:
+						c = Color("d9ccb0")  # the perforation under the header
+					var u := x - 12
+					if y >= 18 and y <= 27 and (u >= 0 and u < 6 or u >= 9 and u <= 14):
+						var d: Array = three if u < 6 else one
+						if d[(y - 18) / 2][(u if u < 6 else u - 9) / 2] == "#":
+							c = Color("e04b3c")  # the day, red as a Sunday's
+					if y == 31 and x >= 10 and x <= 25 and x % 3 != 0:
+						c = Color("c4bcb0")  # the weekday and almanac lines in small print
+				else:
+					c = Color("efe3c8") if y == 36 else Color("d9ccb0")  # the stacked sheets' edges
+			for rx in [13.0, 27.0]:
+				var e := ((p - Vector2(rx, 10.5)) / Vector2(2.8, 4.6)).length()
+				if y <= 11 and e > 0.5 and e < 1.0:
+					c = Color("c9d1d6") if p.x < rx else Color("8a929b")  # a binder ring through the header
+			if x >= 26 and y >= 28 and y <= 34 and x <= 33:
+				var k := x + y
+				if k > 62:
+					c = Color("e2d6bd") if k > 64 else Color("cfc1a4")  # the next page, in the shade of today's peeling corner
+				elif x == 26 or y == 28 or k >= 61:
+					c = line
+				else:
+					c = Color("ebe2cf") if k < 59 else Color("f7f1e6")  # the corner peeling up off the pad, its back lit at the fold
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
 ## Central Warehouse's picture, in the sprites' chunky pixels: a ribbed shed banded in your shop's stripes, its roller
 ## shutter run up over cartons stacked on a pallet, and a green arrow dropping beside it for the cheaper restock.
 func warehouse() -> ImageTexture:
@@ -3944,7 +4001,7 @@ func over_card() -> void:
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 8)
 	for t in [
-		[picture("decor", 9, 96, Vector2(40, 40)), "Days survived", str(rs.days), ""],
+		[drawn("day_calendar", Vector2(40, 40)), "Days survived", str(rs.days), ""],
 		[picture("perks", 11, 80, Vector2(40, 40)), "Revenue", yen(rs.revenue), ""],
 		[picture("perks", 10, 80, Vector2(40, 40)), "Customers", Sim.money(rs.customers), ""],
 		[rival_badge(), "Rivals closed", str(rs.rivals_defeated), ""],
