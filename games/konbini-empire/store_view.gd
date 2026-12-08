@@ -12124,14 +12124,17 @@ func draw_clock() -> void:
 	var band := Sim.band(h)
 	var big := 34
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+	# a brown rim hugs the white glyphs and a drop shadow under it, so the time reads over snow, pale roofs and the sea
 	for part in [[Vector2(16, 46), t, big], [Vector2(22 + w, 46), "AM" if hh < 12 else "PM", 16]]:
-		overlay.draw_string_outline(font, part[0] + Vector2(1, 2), part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, part[2], 4, shade)
+		overlay.draw_string_outline(font, part[0] + Vector2(1, 3), part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, part[2], 6, shade)
+		overlay.draw_string_outline(font, part[0], part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, part[2], 5, Color(0.33, 0.23, 0.1, 0.85))
 		overlay.draw_string(font, part[0], part[1], HORIZONTAL_ALIGNMENT_LEFT, -1, part[2], Color.WHITE)
-	# the rule is the day from 06:00 to midnight, a meter in a cream rim on the pills' drop shadow: the rushes still ahead
+	# the rule is the day from 06:00 to midnight, a meter in a cream rim edged brown like the time: the rushes still ahead
 	# in amber on a brown track, the hours gone in white up to a knob at now
 	var rule := Rect2(16, 52, 176, 5)
 	var at := rule.position.x + rule.size.x * clampf((h - 6.0) / 18.0, 0.0, 1.0)
-	overlay.draw_style_box(round_box(Color(0.42, 0.3, 0.15, 0.25), 5), Rect2(rule.position + Vector2(-2, 0), rule.size + Vector2(4, 4)))
+	overlay.draw_style_box(round_box(Color(0.33, 0.23, 0.1, 0.4), 6), Rect2(rule.grow(3.5).position + Vector2(1, 2), rule.grow(3.5).size))
+	overlay.draw_style_box(round_box(Color(0.33, 0.23, 0.1, 0.85), 6), rule.grow(3.5))
 	bar(rule, 0.0, Color.WHITE, Color("9c8160"))
 	for b in Sim.SCHEDULE:
 		if b.rush:
@@ -12139,11 +12142,14 @@ func draw_clock() -> void:
 			var x1: float = rule.position.x + rule.size.x * (b.to - 6.0) / 18.0
 			overlay.draw_style_box(round_box(Color("ffc94a"), 3), Rect2(x0 + 1, rule.position.y, x1 - x0 - 2, rule.size.y))
 	overlay.draw_style_box(round_box(Color.WHITE, 3), Rect2(rule.position, Vector2(maxf(rule.size.y, at - rule.position.x), rule.size.y)))
-	overlay.draw_circle(Vector2(at, rule.get_center().y + 2), 6.0, shade)
+	overlay.draw_circle(Vector2(at, rule.get_center().y + 2), 7.5, shade)
+	overlay.draw_circle(Vector2(at, rule.get_center().y), 7.5, Color(0.33, 0.23, 0.1, 0.85))
 	overlay.draw_circle(Vector2(at, rule.get_center().y), 6.0, Color.WHITE)
 	overlay.draw_circle(Vector2(at, rule.get_center().y), 3.0, Color("ffc94a") if band.rush else Color("7a5c3a"))
 	var day := "Day %d" % sim.day
 	var dw := font.get_string_size(day, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var dr := pill_rect(Vector2(16 + 7 + dw / 2, 78), day, 13).grow(1.5)
+	overlay.draw_style_box(round_box(Color(0.33, 0.23, 0.1, 0.6), dr.size.y / 2), dr)
 	pill(Vector2(16 + 7 + dw / 2, 78), day, 13, Color.WHITE, Color("6b5236"))
 	var bw := font.get_string_size(band.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	pill(Vector2(16 + dw + 14 + 8 + 7 + bw / 2, 78), band.name, 13, Color("ffc94a") if band.rush else Color("7a5c3a"), Color("6b4512") if band.rush else Color.WHITE)
