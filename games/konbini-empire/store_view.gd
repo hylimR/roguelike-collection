@@ -3470,7 +3470,28 @@ func build_static() -> void:
 	lm_ground = {"water": [sea, 0.125], "grass": [park_tex, 0.25]}
 	for pk in C.parks:
 		poly_fill(ps, Sim.City.ellipse(pk.center, pk.radii, 40), -0.13, 0.25)
-	commit([ws, land, ps, bank], city)
+	var walk := surface(ground_mat(speckle([Color("ffffff"), Color("f3eee4"), Color("e4dccb"), Color("faf7f0")])))
+	for pk in C.parks:
+		for wk in park_walks(pk):
+			var pts: PackedVector2Array = wk[0]
+			var w: float = wk[2]
+			var n := pts.size()
+			if wk[1]:  # closed: wrap a point either side so every joint, the seam's too, takes its tangent from both
+				pts = PackedVector2Array([pts[n - 1]]) + pts + PackedVector2Array([pts[0], pts[1]])
+			var first := 1 if wk[1] else 0
+			var last := n + 1 if wk[1] else n - 1
+			# a kerb of darker gravel a hair under the walk, so a crossing walk's core covers it
+			walk.set_color(Color("b5a582"))
+			ribbon(walk, flat3(pts, -0.115), -w / 2 - 0.25, w / 2 + 0.25, 0.0, 0.0, first, last, 0.5)
+			walk.set_color(Color("e6d7b3"))
+			ribbon(walk, flat3(pts, -0.1), -w / 2, w / 2, 0.0, 0.0, first, last, 0.5)
+		var court: float = park_court(pk)
+		if court > 0.0:
+			walk.set_color(Color("b5a582"))
+			poly_fill(walk, Sim.City.ellipse(pk.center, Vector2(court + 0.25, court + 0.25), 24), -0.115, 0.5)
+			walk.set_color(Color("e6d7b3"))
+			poly_fill(walk, Sim.City.ellipse(pk.center, Vector2(court, court), 24), -0.1, 0.5)
+	commit([ws, land, ps, bank, walk], city)
 	build_shore()
 	build_roads()
 	build_elevated()
@@ -3784,6 +3805,55 @@ static func moat_ring(pk: Dictionary) -> PackedVector2Array:
 		var j := (i + 1) % inner.size()
 		tris.append_array([inner[i], outer[i], outer[j], inner[i], outer[j], inner[j]])
 	return tris
+
+
+## A park's gravel walks as [points, closed, width]: a winding loop round its middle, running under its landmark
+## square's corners, and a walk in along each axis from the park road, across the loop, to that square or the round
+## court at its centre. The palace's stop at its loop (the moat has no bridges), a small park without a landmark has
+## no loop, and one its landmark's square fills has no walks.
+func park_walks(pk: Dictionary) -> Array:
+	var c: Vector2 = pk.center
+	var hub := park_court(pk)
+	for L in C.landmarks:
+		if L.pos.distance_to(c) < 1.0:
+			hub = L.size / 2
+	var loop: Vector2 = pk.radii * 0.78
+	if hub > minf(loop.x, loop.y) * 0.85:
+		return []
+	var w := clampf(minf(pk.radii.x, pk.radii.y) * 0.07, 1.2, 2.0)
+	var phase := c.x * 0.37 + c.y * 0.11
+	var bend := func(a: float) -> float: return 1.0 + 0.06 * sin(3.0 * a + phase) + 0.03 * sin(5.0 * a - phase)
+	var ring := PackedVector2Array()
+	for i in 48:
+		var a := TAU * i / 48
+		ring.append(c + Vector2(cos(a) * loop.x, sin(a) * loop.y) * bend.call(a))
+	var out := [[ring, true, w]] if hub > park_court(pk) or minf(pk.radii.x, pk.radii.y) >= 12.0 else []
+	var moat: bool = pk.name == "Imperial Palace"
+	for i in 4:
+		var d := Vector2.RIGHT.rotated(PI / 2 * i).round()
+		var reach: float = absf(d.dot(loop)) * bend.call(PI / 2 * i) if moat else absf(d.dot(pk.radii))
+		out.append([PackedVector2Array([c + d * hub, c + d * reach]), false, w])
+	return out
+
+
+## The radius of the round court at the middle of a park with no landmark on it, 0 where one stands.
+func park_court(pk: Dictionary) -> float:
+	if C.landmarks.any(func(L): return L.pos.distance_to(pk.center) < 1.0):
+		return 0.0
+	return minf(pk.radii.x, pk.radii.y) * 0.24
+
+
+## Whether p is on or beside (within `margin` of its edge) a park's gravel walks (from park_walks()) or court.
+static func on_walk(walks: Array, pk: Dictionary, court: float, p: Vector2, margin: float) -> bool:
+	if court > 0.0 and p.distance_to(pk.center) < court + margin:
+		return true
+	for wk in walks:
+		var pts: PackedVector2Array = wk[0]
+		for i in pts.size() if wk[1] else pts.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[(i + 1) % pts.size()])
+			if q.distance_to(p) < wk[2] / 2 + margin:
+				return true
+	return false
 
 
 ## Side streets as rectangles (with junction mouths, zebra crossings and dashes) and the curved avenues.
@@ -5227,6 +5297,8 @@ func build_trees() -> void:
 	for pk in C.parks:
 		var c: Vector2 = pk.center
 		var rr: Vector2 = pk.radii - Vector2(2.5, 2.5)
+		var walks := park_walks(pk)
+		var court := park_court(pk)
 		var y := c.y - rr.y
 		while y < c.y + rr.y:
 			var x := c.x - rr.x
@@ -5235,7 +5307,9 @@ func build_trees() -> void:
 				var near_lm: bool = C.landmarks.any(func(L): return L.pos.distance_to(p) < 13.0)
 				if Sim.City.in_ellipse(p, c, rr) and not near_lm and r.randf() < 0.8:
 					var id: int = [3, 3, 1][r.randi() % 3] if pk.name == "Imperial Palace" else ([2, 2, 1, 0][r.randi() % 4] if pk.name == "Ueno Park" else [1, 1, 0, 3, 2][r.randi() % 5])
-					add.call(id, p, r.randf_range(0.8, 1.05))
+					var sc := r.randf_range(0.8, 1.05)
+					if not on_walk(walks, pk, court, p, 0.9):  # after the draws, so the trees off the walks keep their places
+						add.call(id, p, sc)
 				x += 5.5
 			y += 5.0
 	for t in lm_trees:  # the trees a landmark model plants, on the bank or plinth under them
