@@ -532,6 +532,21 @@ func ability_look(a: Button, state: String) -> void:
 	if not a.has_meta("art"):
 		a.set_meta("art", a.icon)
 		a.set_meta("shape", silhouette(a.icon))
+	if not a.has_node("Lock"):
+		if not tex.has("padlock"):
+			tex["padlock"] = padlock()
+		var l := TextureRect.new()
+		l.name = "Lock"
+		l.texture = tex.padlock
+		l.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		l.offset_left = -19
+		l.offset_top = -21
+		l.offset_right = 1
+		l.offset_bottom = -1
+		a.add_child(l)
+	a.get_node("Lock").visible = state == "locked"
 	var off: StyleBox
 	if state == "locked":
 		off = well_box()
@@ -544,6 +559,39 @@ func ability_look(a: Button, state: String) -> void:
 		a.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.8))
 		a.add_theme_color_override("font_disabled_color", ORANGE if state == "cooling" else MUTED)
 	a.add_theme_stylebox_override("disabled", off)
+
+
+## The locked ability key's badge: a brass padlock on a steel shackle, a dark keyhole in its body, edged in ink.
+func padlock() -> ImageTexture:
+	var n := 40
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var o := Vector2(20, 14)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var q := p - o
+			var arc := absf(q.length() - 7.5) if q.y < 0.0 else absf(absf(q.x) - 7.5)
+			var shackle := maxf(arc - 1.9, q.y - 10.0)
+			var d := Vector2(absf(p.x - 20) - 12.0, absf(p.y - 27) - 9.0)
+			var body := Vector2(maxf(d.x, 0), maxf(d.y, 0)).length() + minf(maxf(d.x, d.y), 0.0) - 3.0
+			var sd := minf(shackle, body)
+			var cov := clampf(1.6 - sd, 0.0, 1.0)  # the ink edge, round the fill
+			if cov <= 0.0:
+				continue
+			var c := Color(Color("4a3826"), cov)
+			var f := clampf(0.5 - sd, 0.0, 1.0)
+			if body < 0.5:
+				var brass := Color("e6b54a").lerp(Color("b5832c"), clampf((p.y - 19.0) / 16.0, 0.0, 1.0))
+				if p.y < 21.0 and absf(p.x - 20) < 9.0:
+					brass = brass.lightened(0.25)
+				var k := Vector2(p.x - 20, p.y - 25)
+				var hole := minf(k.length() - 2.6, maxf(absf(k.x) - 1.3 - k.y * 0.15, maxf(-k.y, k.y - 7.0)))
+				c = c.blend(Color(brass.lerp(Color("4a3826"), clampf(0.5 - hole, 0.0, 1.0)), clampf(0.5 - body, 0.0, 1.0)))
+			elif f > 0.0:
+				var steel := Color("cfc6b4").lerp(Color("8f8676"), clampf((q.x + q.y * 0.4 + 6.0) / 12.0, 0.0, 1.0))
+				c = c.blend(Color(steel, f))
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 
 ## A cream key like the ready ones, rim, lip and shadow, with its face sunk into a well shaded under its top edge,
