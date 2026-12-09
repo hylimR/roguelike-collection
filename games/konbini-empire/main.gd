@@ -32,7 +32,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["drawn", "second_till"], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
 	"r_franchise": ["drawn", "fame_sign"], "r_warchest": ["drawn", "war_chest"], "r_killer": ["drawn", "knockout_glove"], "r_express": ["drawn", "bullet_train"], "r_scholar": ["drawn", "mortarboard"],
-	"r_hq": ["walk", 13], "r_logistics": ["drawn", "warehouse"], "r_brand": ["drawn", "tv_ad"], "r_academy": ["walk", 10],
+	"r_hq": ["drawn", "head_office"], "r_logistics": ["drawn", "warehouse"], "r_brand": ["drawn", "tv_ad"], "r_academy": ["walk", 10],
 }
 const ROLE_ICON := {"cashier": "TILL", "stocker": "STOCK", "cleaner": "CLEAN", "guard": "GUARD", "promoter": "PROMO"}
 const ROLE_COLOR := {"cashier": Color("e98a1d"), "stocker": Color("3f9e4a"), "cleaner": Color("3a9bd9"), "guard": Color("7a68c8"), "promoter": Color("e0609a")}
@@ -3399,6 +3399,58 @@ func day_calendar() -> ImageTexture:
 					c = line
 				else:
 					c = Color("ebe2cf") if k < 59 else Color("f7f1e6")  # the corner peeling up off the pad, its back lit at the fold
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Head Office's picture, in the sprites' chunky pixels: the chain's glass tower, its crown carrying your shop's orange
+## ring and a mast, the sky sliding across its curtain wall, its lobby banded in your stripes over lit glass doors.
+func head_office() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			var side := x >= 28
+			if x >= 5 and x <= 34 and y >= 13 and y <= 37:
+				if y <= 31:
+					c = Color("7fb0d0") if not side else Color("587f99")
+					if fposmod(p.x * 0.7 - p.y, 15.0) < 4.0:
+						c = c.lightened(0.45)  # the sky sliding down the glass
+					if y == 13:
+						c = Color("c9c3b5")  # the setback's ledge
+					elif (x - 5) % 3 == 0 or (y - 14) % 3 == 2:
+						c = Color("e4e8ec") if not side else Color("a9b0b6")  # mullions and spandrels
+				elif y <= 33:
+					c = Color("f08a24") if y == 32 else Color("2f9e5a")
+					if side:
+						c = c.darkened(0.2)
+				else:
+					c = Color("fffdf6") if not side else Color("cfc9bc")
+					if x >= 12 and x <= 24:
+						c = Color("ffd98a") if (x - 12) % 3 != 0 else Color("8a949c")  # the lit lobby through its doors
+			if x >= 9 and x <= 30 and y >= 3 and y <= 12:
+				c = Color("f3eee2") if not side else Color("d6d0c2")  # the crown's cladding
+				if y == 12:
+					c = c.darkened(0.2)
+				var r := p.distance_to(Vector2(18.5, 7.5))
+				if r < 4.4:
+					c = Color("f08a24") if r > 2.6 else (Color("2f9e5a") if r < 1.6 else Color("fffdf6"))  # your ring
+			if x == 26 and y <= 2:
+				c = Color("dd3a2c") if y == 0 else Color("b9bec4")  # the mast and its beacon
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
