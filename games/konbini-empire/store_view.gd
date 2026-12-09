@@ -376,15 +376,15 @@ void fragment() {
 }
 """
 # Your car park's tarmac, bay lines and bicycle hatch: the hour's light like any outdoor surface, and after dark the
-# floodlight multiplying their own colours, pooled where the pole's two floods aim (as flood_tex) and falling off to
-# a dim lit grey between, never brighter than noon, so the lot reads as tarmac under lights instead of one pale sheet.
+# floodlight's cool white taking over from the night's blue, fullest where the pole's two floods aim (as flood_tex) and
+# about half between, never brighter than noon, so the lot reads as tarmac under lights instead of moonlit.
 const FLOODLIT_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform sampler2D tex : source_color, hint_default_white, filter_nearest_mipmap, repeat_enable;
 uniform vec3 base = vec3(1.0);
 uniform vec3 light = vec3(1.0);
-uniform vec3 flood = vec3(0.0);
+uniform float flood = 0.0;
 varying vec2 p;
 
 void vertex() {
@@ -395,7 +395,7 @@ void fragment() {
 	vec2 a = p - vec2(-0.6, -14.4);
 	vec2 b = p - vec2(1.9, -11.2);
 	float aim = max(exp(-dot(a, a) / 9.0), exp(-dot(b, b) / 11.0));
-	ALBEDO = texture(tex, UV).rgb * base * min(light + flood * (0.26 + 0.78 * aim), vec3(1.05));
+	ALBEDO = texture(tex, UV).rgb * base * mix(light, vec3(0.92, 0.97, 1.0), flood * (0.2 + 0.8 * aim));
 }
 """
 # A heatwave's air over the street, on the 3D view's own picture: rows of it waver sideways as the heat climbs off the
@@ -1423,6 +1423,7 @@ var halo_mat: StandardMaterial3D  # the glow round a lit lamp head
 var glare_mat: StandardMaterial3D  # the hot glare of a lit lamp head's lens
 var flood_glare_mat: StandardMaterial3D  # the cool glare of your car park floods' lenses
 var beam_mat: StandardMaterial3D  # the cone of light falling from a lit lamp head to its pool
+var flood_beam_mat: StandardMaterial3D  # the shafts your car park's floods throw down into the bays
 var headlight_mat: StandardMaterial3D  # a moving car's low beams thrown along the road ahead
 var tail_glow_mat: StandardMaterial3D  # the red its tail lamps cast on the road behind
 var spill_mat: StandardMaterial3D  # shop light falling out of a glass front across the sidewalk
@@ -1605,6 +1606,16 @@ func _ready() -> void:
 			var d := absf(x / 31.0 - 0.5)
 			cone.set_pixel(x, y, Color(1, 1, 1, smoothstep(hw, hw * 0.4, d) * pow(1.0 - v, 1.1) * smoothstep(0.0, 0.04, v)))
 	beam_mat.albedo_texture = ImageTexture.create_from_image(cone)
+	flood_beam_mat = beam_mat.duplicate()
+	flood_beam_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	var shaft := Image.create(32, 64, false, Image.FORMAT_RGBA8)  # a flood's beam carries to the tarmac, unlike a lamp's cone
+	for y in 64:
+		var v := y / 63.0
+		var hw := lerpf(0.06, 0.5, sqrt(v))
+		for x in 32:
+			var d := absf(x / 31.0 - 0.5)
+			shaft.set_pixel(x, y, Color(1, 1, 1, smoothstep(hw, hw * 0.25, d) * lerpf(1.0, 0.3, v) * smoothstep(0.0, 0.03, v) * smoothstep(1.0, 0.8, v)))
+	flood_beam_mat.albedo_texture = ImageTexture.create_from_image(shaft)
 	headlight_mat = pool_mat.duplicate()
 	var throw := Image.create(64, 32, false, Image.FORMAT_RGBA8)  # forward along x: two lamps fanning into one wash
 	for y in 32:
@@ -1963,11 +1974,12 @@ func update_light() -> void:
 	flood_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.85 * lamps * on)
 	for m in floodlit_mats:
 		m.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
-		m.set_shader_parameter("flood", Vector3(SHOP_LIGHT.r, SHOP_LIGHT.g, SHOP_LIGHT.b) * lamps * on)
+		m.set_shader_parameter("flood", lamps * on)
 	sign_glow_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.7 * lamps * on)
 	for e in neon_glows:
 		e[0].albedo_color = e[1] * Color(1, 1, 1, lerpf(e[2], e[3], lamps) * on)
 	flood_glare_mat.albedo_color = Color(0.94, 0.98, 1.0, 0.95 * lamps * on)
+	flood_beam_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.5 * lamps * on)
 	var lit := maxf(night, smoothstep(17.6, 19.0, h))  # a matsuri's lanterns are lit by sunset, not at full dark
 	festive_mats = festive_mats.filter(func(e): return e[0].get_ref() != null)
 	for e in festive_mats:
@@ -10537,6 +10549,17 @@ func pole_sign(parent: Node3D) -> void:
 		var p := deg_to_rad(PITCH)
 		glare.position = head.position + Vector3(sin(PI / 4) * cos(p), sin(p), cos(PI / 4) * cos(p)) * 0.6
 		parent.add_child(glare)
+		if parent == set_node:  # its shaft down to where it aims, turned about its own line to face the camera
+			var aim := Vector3(-0.6, 0, -14.4) if a == Vector3.LEFT else Vector3(1.9, 0, -11.2)
+			var up := head.position - aim
+			var across := up.cross(Vector3(sin(PI / 4) * cos(p), sin(p), cos(PI / 4) * cos(p))).normalized()
+			var shaft := MeshInstance3D.new()
+			var sq := QuadMesh.new()
+			sq.size = Vector2(3.2, up.length())
+			shaft.mesh = sq
+			shaft.material_override = flood_beam_mat
+			shaft.transform = Transform3D(Basis(across, up.normalized(), across.cross(up.normalized())), aim + up * 0.5)
+			parent.add_child(shaft)
 	var lot := Vector3(FLOOD.get_center().x, 0, FLOOD.get_center().y)
 	plane(parent, FLOOD.size, Vector3(lot.x, -0.032, lot.z), flood_mat)
 	if parent == set_node:
