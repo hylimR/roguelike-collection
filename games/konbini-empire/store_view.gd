@@ -1488,6 +1488,7 @@ var foot_lamps := []  # the lights people's shadows fall away from after dark, a
 var sea_mat: StandardMaterial3D
 var shore_mat: StandardMaterial3D  # foam and shallows, dimmed after dark with the sea
 var grass_mats: Array = []  # the map's grass and park lawns
+var back_mats := {}  # leafy -> the set's back row's district ground, made once
 var field_mat: ShaderMaterial
 var road_lights: MeshInstance3D  # the map's streetlights on its roads and the expressway, only on the map
 var road_light_mats: Array = []
@@ -8583,6 +8584,18 @@ func build_set() -> void:
 	set_row(8.0, span.x, -7.2, 9.0, [[1, Sim.City.SHOPS, 1, 1, 6, 9, 9, 9]], r, boxes, roofs, 0.9, roads + overhead)
 	var low_roofs := boxes.slice(low).filter(func(e): return not roofs.any(func(rf): return is_equal_approx(rf[1].x, e[1].x)))
 	back_row(SET.position.x, SET.end.x, -20.5, [11.0, 8.0, 5.0], mix, r, boxes, roofs, roads + overhead)
+	# the back row stands on its own district's ground out to the set's back edge, under the city's roads, walks and
+	# lawns: the blocks behind can be another district's, and a park's gravel and grass showed between a station's
+	# towers, before their shopfronts and where a road behind cut a building short
+	var leafy: bool = type in Sim.City.LEAFY
+	if not back_mats.has(leafy):
+		back_mats[leafy] = ground_mat(leafy_ground() if leafy else paving())
+	var back := surface(back_mats[leafy])
+	back.set_color(Color(Sim.City.GROUND[type]))
+	var wet := water_runs(C, here, SET.position.y, -20.2) if near_water() else []
+	for run in free_runs(SET.position.x, SET.end.x, SET.position.y, -20.2, wet):
+		rect_quad(back, Rect2(run.x, SET.position.y, run.y - run.x, -20.2 - SET.position.y), -0.142, 0.0, false, 0.0625 if leafy else 0.25)
+	commit([back], set_node)
 	shop_roofs(low_roofs)
 	var bm := multimesh(BoxMesh.new(), boxes.size(), true, true)
 	for k in boxes.size():
