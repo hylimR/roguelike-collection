@@ -92,6 +92,7 @@ const DAYLIGHT := [[6.0, Color(0.62, 0.58, 0.8)], [6.6, Color(1.0, 0.8, 0.8)], [
 	[17.8, Color(1.0, 0.84, 0.62)], [18.5, Color(0.97, 0.75, 0.62)], [19.1, Color(0.8, 0.62, 0.7)], [19.8, Color(0.5, 0.5, 0.72)], [21.0, Color(0.36, 0.4, 0.62)],
 	[24.0, Color(0.32, 0.36, 0.58)]]
 const GOLDEN := [16.0, 17.8, 19.2]  # golden hour's rise, peak and end: walls facing the low sun glow, the rest go cool
+const NEON_ACCENTS := [Color(0.89, 0.25, 0.22), Color(0.96, 0.56, 0.16), Color(0.98, 0.82, 0.25), Color(0.24, 0.68, 0.36), Color(0.22, 0.5, 0.86), Color(0.6, 0.34, 0.8), Color(0.95, 0.45, 0.65), Color(0.2, 0.72, 0.74)]  # BUILDING_SHADER's ACCENT
 const DAWN := [6.0, 6.5, 7.8]  # the same for sunrise, from the other side and rosier
 const LAMP := Color(1.0, 0.85, 0.58)
 const SHELF_TAG := 0.6  # a shelf's tag comes up once it's down to this share of its stock
@@ -1432,6 +1433,8 @@ var tail_glow_mat: StandardMaterial3D  # the red its tail lamps cast on the road
 var spill_mat: StandardMaterial3D  # shop light falling out of a glass front across the sidewalk
 var shop_spill_mat: StandardMaterial3D  # the same out of your own shop, which a blackout puts out
 var rival_spill_mat: StandardMaterial3D  # the same out of the rival's glass front, by its mullions and door
+var neon_wash_mat: StandardMaterial3D  # neighbouring shops' light on the sidewalk, warm or a neon block's colour, by vertex colour
+var neon_haze_mat: StandardMaterial3D  # the same signs' haze on the wall round them
 var room_dim := Color.WHITE  # your shop's lighting, dimmed while a blackout has cut its power
 var set_sign_mats: Array = []  # your pole sign's lightbox faces on the set
 var breaker_lamp: Array = []  # [the tripped board's lamp, its glow]
@@ -1584,6 +1587,16 @@ func _ready() -> void:
 	spill_mat.albedo_texture = ImageTexture.create_from_image(fall)
 	shop_spill_mat = spill_mat.duplicate()
 	rival_spill_mat = spill_mat.duplicate()
+	neon_wash_mat = spill_mat.duplicate()
+	neon_wash_mat.vertex_color_use_as_albedo = true
+	var column := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 32:
+			var d := maxf(absf(x - 15.5) - 4.0, 0.0) / 11.5
+			column.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - d, 0.0, 1.0), 1.5) * smoothstep(0.0, 6.0, minf(y, 63 - y))))
+	neon_haze_mat = neon_wash_mat.duplicate()
+	neon_haze_mat.albedo_texture = ImageTexture.create_from_image(column)
+	neon_haze_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var halo := Image.create(64, 16, false, Image.FORMAT_RGBA8)
 	for y in 16:
 		for x in 64:
@@ -1975,6 +1988,8 @@ func update_light() -> void:
 	var on := 1.0 if room_dim == Color.WHITE or mode != "store" else 0.0
 	shop_spill_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.9 * lamps * on)
 	rival_spill_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.9 * lamps)
+	neon_wash_mat.albedo_color = Color(1, 1, 1, 0.9 * lamps)
+	neon_haze_mat.albedo_color = Color(1, 1, 1, 0.6 * lamps)
 	flood_mat.albedo_color = SHOP_LIGHT * Color(1, 1, 1, 0.85 * lamps * on)
 	for m in floodlit_mats:
 		m.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
@@ -8674,6 +8689,38 @@ func build_set() -> void:
 		bm.set_instance_color(k, e[2])
 		bm.set_instance_custom_data(k, Color(e[0].x, e[0].y, e[0].z, e[3]))
 	mm_node(bm, building_mat, set_node)
+	# after dark the lit shops either side of yours spill their light over the sidewalk, warm out of a shop's windows and
+	# in its signs' colour under a neon block, which also hazes round each blade sign up its front (BUILDING_SHADER's
+	# sign column, 21-30 of each bay's 32 px, on every floor above the bar)
+	var wash := surface(neon_wash_mat)
+	var haze := surface(neon_haze_mat)
+	var washed := false
+	var hazed := false
+	for e in boxes:
+		var style := int(e[3])
+		if not style in [Sim.City.SHOPS, Sim.City.NEON] or absf(e[1].z + e[0].z / 2 + 7.2) > 0.01:
+			continue
+		var c: Color = NEON_ACCENTS[int(e[2].a * 8.0)] if style == Sim.City.NEON else Color(1.0, 0.88, 0.66, 0.55)
+		var x0: float = e[1].x - e[0].x / 2
+		wash.set_color(c)
+		rect_quad(wash, Rect2(x0 - 0.6, -7.2, e[0].x + 1.2, 4.4), -0.026, 1.0)
+		washed = true
+		var px := x0 + 1.2
+		while px < x0 + e[0].x - 0.8:
+			pools.append(Vector3(set_node.global_position.x + px, set_node.global_position.z - 6.0, 2.2))
+			px += 2.5
+		if style != Sim.City.NEON:
+			continue
+		var bays := maxf(1.0, floorf(e[0].x / 3.0 + 0.5))
+		var bw: float = e[0].x / bays
+		haze.set_color(c)
+		hazed = true
+		for k in int(bays):
+			var cx := x0 + (k + 25.5 / 32.0) * bw
+			var hw := 4.5 / 32.0 * bw + 0.6
+			add_quad(haze, [Vector3(cx - hw, e[0].y + 0.4, -7.16), Vector3(cx + hw, e[0].y + 0.4, -7.16), Vector3(cx + hw, Sim.City.FLOOR - 0.3, -7.16), Vector3(cx - hw, Sim.City.FLOOR - 0.3, -7.16)], [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	if washed:
+		commit([wash, haze] if hazed else [wash], set_node)
 	if not roofs.is_empty():
 		var rm := multimesh(PrismMesh.new(), roofs.size(), true, true)
 		for k in roofs.size():
