@@ -94,6 +94,7 @@ const DAYLIGHT := [[6.0, Color(0.62, 0.58, 0.8)], [6.6, Color(1.0, 0.8, 0.8)], [
 const GOLDEN := [16.0, 17.8, 19.2]  # golden hour's rise, peak and end: walls facing the low sun glow, the rest go cool
 const DAWN := [6.0, 6.5, 7.8]  # the same for sunrise, from the other side and rosier
 const LAMP := Color(1.0, 0.85, 0.58)
+const SHELF_TAG := 0.6  # a shelf's tag comes up once it's down to this share of its stock
 const SHOP_LIGHT := Color(0.86, 0.95, 1.0)  # a konbini's cool white strip lights
 const FLOOD := Rect2(-5.6, -18.2, 11.5, 12.6)  # where your car park's floodlight falls, its bays and kerbs and beyond
 const BLACKOUT := [Color(0.62, 0.65, 0.74), Color(0.17, 0.2, 0.32)]  # your shop with its power cut: by daylight through the glass, after dark
@@ -12385,8 +12386,9 @@ func draw_street() -> void:
 			var rp: Vector2 = Sim.REGISTERS[reg.id].pos
 			var at := screen_room(Vector3(rp.x, COUNTER_H + 0.6, rp.y))
 			tills.append(pill_rect(at + Vector2(0, -24), "Ring up!", 11).merge(Rect2(at + Vector2(-20, -16), Vector2(40, 9))))
-	# shelves once they've sold some: a shelf tag with the product and its stock bar, red when low. Every line's tag is
-	# laid out whether it shows or not, each stepping clear of the tills and the tags before it, so none moves as stock
+	# shelves running down: a shelf tag with the product and its stock bar, red when low, so a busy shop isn't buried
+	# under a tag on every line it has sold from (the store card and a hover still give any shelf's stock). Every line's
+	# tag is laid out whether it shows or not, each stepping clear of the tills and the tags before it, so none moves as stock
 	# comes and goes and none covers another
 	var shelf_tags: Array = []
 	var laid: Array = tills.duplicate()
@@ -12399,7 +12401,7 @@ func draw_street() -> void:
 		var tag := clear_of(Rect2(screen_room(Vector3(sp.x, 0.05, tz)) + Vector2(-25, -6), Vector2(50, 18)), laid)
 		laid.append(tag)
 		var frac: float = float(p.stock) / p.capacity
-		if frac < 1.0:
+		if frac < SHELF_TAG:
 			shelf_tags.append(tag)
 			var empty: bool = p.stock == 0
 			overlay.draw_style_box(round_box(Color(0.42, 0.3, 0.15, 0.3), 9), Rect2(tag.position + Vector2(0, 2), tag.size))
