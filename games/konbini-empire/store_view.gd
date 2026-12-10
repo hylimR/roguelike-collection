@@ -1333,6 +1333,8 @@ var set_sig := ""
 var tarmac_m: StandardMaterial3D
 var slabs_m: StandardMaterial3D
 var plot_m: StandardMaterial3D  # a vacant lot on the city map
+var to_let_m: StandardMaterial3D  # the agent's board at its front
+var to_let: MeshInstance3D  # every vacant lot's board, on the city map only: the street set builds over the lots round it
 var tactile_m: StandardMaterial3D
 var car_park_m: ShaderMaterial
 var lot_paint_m: ShaderMaterial
@@ -2810,6 +2812,8 @@ func set_mode(m: String) -> void:
 	mode = m
 	if road_lights:
 		road_lights.visible = m == "city"
+	if to_let:
+		to_let.visible = m == "city"
 	cam_offset = Vector3.ZERO
 	zoom = 1.0
 	yaw = PI / 4  # the shop cutaway is drawn for this angle
@@ -5501,6 +5505,13 @@ func build_lots() -> void:
 	lot_nodes.clear()
 	lot_feet.clear()
 	var plot := surface(vacant_plot())
+	var face := surface(to_let_board())
+	var kit_m := mat(Color.WHITE)
+	kit_m.vertex_color_use_as_albedo = true
+	kit_m.vertex_color_is_srgb = true
+	var kit := surface(kit_m)
+	var shade := surface(run_off_shadow_mat)
+	var lay := Vector2(-SUN.x, -SUN.z) / SUN.y
 	for i in sim.lots.size():
 		var L: Dictionary = sim.lots[i]
 		var r := Rect2(L.x0, L.front - Sim.City.LOT_D, Sim.City.LOT_W, Sim.City.LOT_D)
@@ -5509,7 +5520,25 @@ func build_lots() -> void:
 		var u := [0.0, 1.0] if i % 2 == 0 else [1.0, 0.0]  # every other lot mirrored, its tracks and weeds the other way
 		add_quad(plot, [Vector3(r.position.x, -0.08, r.position.y), Vector3(r.end.x, -0.08, r.position.y), Vector3(r.end.x, -0.08, r.end.y), Vector3(r.position.x, -0.08, r.end.y)],
 			[Vector2(u[0], 0), Vector2(u[1], 0), Vector2(u[1], 1), Vector2(u[0], 1)])
+		if sim.branches.any(func(b): return b.lot == i):
+			continue  # the street set stands on it
+		# the agent's board on two posts just inside the front kerb, on the side clear of the tracks, facing the street
+		var x0: float = r.position.x + (16.8 if i % 2 == 0 else 1.7)
+		var z := r.end.y - 0.7
+		for px in [x0 + 0.35, x0 + 2.65]:
+			box_into(kit, Vector3(px - 0.06, -0.08, z - 0.1), Vector3(px + 0.06, 2.55, z + 0.02), Color("8b96a1"))
+		box_into(kit, Vector3(x0, 1.0, z + 0.02), Vector3(x0 + 3.0, 2.7, z + 0.1), Color("e4e2dc"))
+		add_quad(face, [Vector3(x0, 2.7, z + 0.105), Vector3(x0 + 3.0, 2.7, z + 0.105), Vector3(x0 + 3.0, 1.0, z + 0.105), Vector3(x0, 1.0, z + 0.105)],
+			[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		# its shadow on the gravel, as the city's own shadows fall (the sun's mask doesn't see it): the board, and each
+		# post up to it
+		var g := func(x: float, h: float) -> Vector3: return Vector3(x + lay.x * h, -0.07, z + lay.y * h)
+		add_quad(shade, [g.call(x0, 1.0), g.call(x0 + 3.0, 1.0), g.call(x0 + 3.0, 2.7), g.call(x0, 2.7)], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+		for px in [x0 + 0.35, x0 + 2.65]:
+			add_quad(shade, [g.call(px - 0.06, 0.0), g.call(px + 0.06, 0.0), g.call(px + 0.06, 1.0), g.call(px - 0.06, 1.0)], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 	commit([plot], lots_node)
+	to_let = commit([shade, face, kit], lots_node)
+	to_let.visible = mode == "city"
 	for b in sim.branches:
 		if mode == "store" and is_same(b, branch):
 			continue
@@ -5592,6 +5621,46 @@ func vacant_plot() -> StandardMaterial3D:
 	plot_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	plot_m.texture_repeat = false
 	return plot_m
+
+
+## A vacant lot's to-let board, 3 x 1.7 m at 20 px a metre: white enamel in a grey rim, テナント in big red katakana
+## as a letting agent paints it, its phone number in a grey line under them and its name on a blue band along the foot.
+func to_let_board() -> StandardMaterial3D:
+	if to_let_m:
+		return to_let_m
+	const W := 60
+	const H := 34
+	const KANA := [
+		[".###.", ".....", "#####", "..#..", "..#..", ".#...", "#...."],
+		["..#..", "..#..", "#####", "..#..", "..#..", ".#...", "#...."],
+		["#....", ".#...", "....#", "....#", "...#.", "..#..", "##..."],
+		[".#...", ".#...", ".##..", ".#.#.", ".#...", ".#...", ".#..."],
+	]
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	img.fill(Color("f4f2ec"))
+	for g in KANA.size():
+		for gy in 7:
+			for gx in 5:
+				if KANA[g][gy][gx] == "#":
+					img.fill_rect(Rect2i(4 + g * 14 + gx * 2, 3 + gy * 2, 2, 2), Color("d2382c"))
+	for x in range(10, 50):
+		if x % 4 != 3:
+			img.set_pixel(x, 21, Color("6a6e74"))
+			img.set_pixel(x, 22, Color("8a8e94"))
+	img.fill_rect(Rect2i(0, H - 5, W, 4), Color("2f6fb0"))
+	for x in range(18, 42, 3):
+		img.set_pixel(x, H - 3, Color("dce8f4"))
+	for x in W:
+		img.set_pixel(x, 0, Color("9aa0a6"))
+		img.set_pixel(x, H - 1, Color("7c8288"))
+	for y in H:
+		img.set_pixel(0, y, Color("9aa0a6"))
+		img.set_pixel(W - 1, y, Color("7c8288"))
+	img.generate_mipmaps()
+	to_let_m = mat(Color.WHITE, ImageTexture.create_from_image(img))
+	to_let_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	to_let_m.texture_repeat = false
+	return to_let_m
 
 
 ## World position of a lot's street frame: your shop centred on the lot, its facade on the lot's front edge.
