@@ -8677,9 +8677,16 @@ func build_set() -> void:
 		back_mats[leafy] = ground_mat(leafy_ground() if leafy else paving())
 	var back := surface(back_mats[leafy])
 	back.set_color(Color(Sim.City.GROUND[type]))
-	var wet := water_runs(C, here, SET.position.y, -20.2) if near_water() else []
-	for run in free_runs(SET.position.x, SET.end.x, SET.position.y, -20.2, wet):
-		rect_quad(back, Rect2(run.x, SET.position.y, run.y - run.x, -20.2 - SET.position.y), -0.142, 0.0, false, 0.0625 if leafy else 0.25)
+	# and so does the row behind the sidewalk, round its buildings to the water's edge cell by cell: rows and back row
+	# keep out of every column water touches, so a canal crossing them at a slant left its bank's grass showing
+	var wet := water_runs(C, here, SET.position.y, -7.2) if near_water() else []
+	var bz := SET.position.y
+	while bz < -7.2:
+		var h := minf(1.0, -7.2 - bz) if wet else -7.2 - bz
+		var cells := wet.filter(func(w): return is_equal_approx(w.position.y, bz))
+		for run in free_runs(SET.position.x, SET.end.x, bz, bz + h, cells):
+			rect_quad(back, Rect2(run.x, bz, run.y - run.x, h), -0.142, 0.0, false, 0.0625 if leafy else 0.25)
+		bz += h
 	commit([back], set_node)
 	shop_roofs(low_roofs)
 	var bm := multimesh(BoxMesh.new(), boxes.size(), true, true)
