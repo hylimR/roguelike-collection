@@ -12560,10 +12560,11 @@ func draw_street() -> void:
 					g = o
 					break
 		if g == null:
-			tags.append({"t": t, "ts": [t], "pts": [at], "foot": at.y})
+			tags.append({"t": t, "ts": [t], "pts": [at], "heads": [screen(Vector3(t.x, 1.75, t.z))], "foot": at.y})
 		else:
 			g.ts.append(t)
 			g.pts.append(at)
+			g.heads.append(screen(Vector3(t.x, 1.75, t.z)))
 			g.foot = maxf(g.foot, at.y)
 	for g in tags:
 		var t: Dictionary = g.t
@@ -12666,9 +12667,16 @@ func draw_street() -> void:
 				ur = Rect2(g.top + Vector2(-g.tray / 2, 4), Vector2(g.tray, 10))
 			elif g.t.type == "review":
 				ur = Rect2(g.top + Vector2(-16, 7), Vector2(32, 4))
-			for to in tos:
-				if over.any(func(o): return o.has_point(to)):
+			for i in tos.size():
+				var at: Vector2 = tos[i]
+				if over.any(func(o): return o.has_point(at)):
 					continue
+				# a threat wholly under the bottom dock (suits and thieves come in from its corner): its stem stops on a
+				# pointer at the buttons' top edge (7 px under their rows' tops) down to where it walks
+				var head: Vector2 = g.heads[i if tos.size() > 1 else 0]
+				var under: Array = hud_dock.filter(func(o): return o.has_point(at) and o.has_point(head))
+				var tip: Vector2 = Vector2(at.x, under[0].position.y + 10.0) if not under.is_empty() else at
+				var to: Vector2 = tip + Vector2(0, -9) if not under.is_empty() else at
 				var fx := clampf(to.x, pr.position.x + pr.size.y / 2, pr.end.x - pr.size.y / 2)
 				var foot := Vector2(fx, pr.get_center().y)
 				if to.y > pr.end.y:
@@ -12681,6 +12689,12 @@ func draw_street() -> void:
 					foot.y = pr.position.y + 3.0
 				overlay.draw_line(foot + Vector2(1, 0), to + Vector2(1, 0), Color(0, 0, 0, 0.3), 2.5)
 				overlay.draw_line(foot, to, Color.WHITE, 1.5)
+				if tip != to:
+					var arrow := PackedVector2Array([tip, to + Vector2(-7, -1), to + Vector2(7, -1)])
+					overlay.draw_colored_polygon(Transform2D(0, Vector2(0, 2)) * arrow, Color(0.42, 0.3, 0.15, 0.3))
+					overlay.draw_colored_polygon(arrow, Color.WHITE)
+					overlay.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -3), to + Vector2(-4, 1), to + Vector2(4, 1)]), Color("e05a4e"))
+					continue
 				overlay.draw_circle(to, 3.0, Color.WHITE)
 				overlay.draw_circle(to, 2.0, Color("e05a4e") if g.t.type != "spill" else Color("3a9bd9"))
 	for g in tags:
