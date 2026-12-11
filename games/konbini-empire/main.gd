@@ -25,7 +25,7 @@ const ABILITY_KEYS := ["flyer", "timeSale", "counter", "influencer", "truck"]
 const ABILITY_ICON := {"flyer": 1, "timeSale": 11, "counter": "torn_sale", "influencer": "live_phone", "truck": 7}  # perks.png frames, or a picture drawn in code
 const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: that person off the street, "drawn" one drawn in code); product lines use their product, abilities their key
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["drawn", "scan_gun"], "learner": ["decor", 8], "spirit": ["walk", 21],
-	"bulk": ["drawn", "bulk_cases"], "bow": ["walk", 3], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
+	"bulk": ["drawn", "bulk_cases"], "bow": ["drawn", "polite_bow"], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
 	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
 	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
@@ -2294,6 +2294,49 @@ func team_trio() -> ImageTexture:
 	img.blend_rect(left, Rect2i(Vector2i.ZERO, left.get_size()), Vector2i(0, foot - left.get_height()))
 	img.blend_rect(right, Rect2i(Vector2i.ZERO, right.get_size()), Vector2i(w - right.get_width(), foot - right.get_height()))
 	img.blend_rect(front, Rect2i(Vector2i.ZERO, front.get_size()), Vector2i((w - front.get_width()) / 2, h - front.get_height()))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Polite Bow's picture: your cashier off the street bowing from the hips to the grandmother she has just served,
+## who turns back to her with her shopping bag.
+func polite_bow() -> ImageTexture:
+	var sheet: Image = tex.walk.get_image()
+	sheet.convert(Image.FORMAT_RGBA8)
+	var clerk := sheet.get_region(Rect2i(0, StoreView.WALK_ROW.cashier * StoreView.PERSON.y, StoreView.PERSON.x, StoreView.PERSON.y))
+	var used := clerk.get_used_rect()
+	clerk = clerk.get_region(used)
+	var gran := sheet.get_region(Rect2i(0, 3 * StoreView.PERSON.y, StoreView.PERSON.x, StoreView.PERSON.y))
+	gran = gran.get_region(gran.get_used_rect())
+	gran.flip_x()
+	var cw := clerk.get_width()
+	var h := clerk.get_height()
+	var waist := 73 - used.position.y  # the apron's hem, where her trousers start
+	var pivot := Vector2(cw * 0.45, waist - 2)
+	var lean := deg_to_rad(40.0)
+	var bw := cw + 30  # room for her head out in front
+	var img := Image.create(bw + gran.get_width() + 4, h, false, Image.FORMAT_RGBA8)
+	img.blit_rect(clerk, Rect2i(0, waist - 4, cw, h - waist + 4), Vector2i(0, waist - 4))  # legs and hips stay put, filling the back of the bend
+	var ss := 3  # samples a side, so the turned pixels keep a clean edge
+	for y in h:
+		for x in bw:
+			var sum := Color(0, 0, 0, 0)
+			var n := 0
+			for j in ss:
+				for i in ss:
+					var q := Vector2(x + (i + 0.5) / ss, y + (j + 0.5) / ss) - pivot
+					var src := q.rotated(-lean) + pivot
+					if src.y > waist or src.x < 0 or src.y < 0 or src.x >= cw:
+						continue
+					var c := clerk.get_pixel(int(src.x), int(src.y))
+					if c.a > 0:
+						sum += c
+						n += 1
+			if n == 0:
+				continue
+			var c := Color(sum.r / n, sum.g / n, sum.b / n, float(n) / (ss * ss))
+			img.set_pixel(x, y, img.get_pixel(x, y).blend(c))
+	img.blend_rect(gran, Rect2i(Vector2i.ZERO, gran.get_size()), Vector2i(img.get_width() - gran.get_width(), h - gran.get_height()))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
