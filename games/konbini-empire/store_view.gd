@@ -12849,6 +12849,35 @@ func lot_pill(k: int, font: Font) -> Rect2:
 	return Rect2(ground.x - w / 2, ground.y - 30 - h, w, h)
 
 
+## Every map pin, your branches' and the lots on offer's, nearest first as [foot, branch or lot, pill]: one whose pill
+## (with a branch's roundel) would cover a nearer one's, or any pin's foot, climbs above it on a longer stem.
+func pin_pills(font: Font) -> Array:
+	var pins: Array = sim.branches.map(func(b): return [pin_ground(b.lot), b, branch_pill(b, font)])
+	if pick == "listing" and sim.choice != null and sim.choice.source == "listing":
+		for k in sim.choice.options.size():
+			pins.append([pin_ground(sim.choice.options[k].lot), sim.choice.options[k].lot, lot_pill(k, font)])
+	pins.sort_custom(func(a, z): return a[0].y > z[0].y)
+	var plates := []
+	var feet := pins.map(func(e): return pin_foot(e[0]))
+	for e in pins:
+		var r: Rect2 = e[2]
+		var reach := 17.0 if e[1] is Dictionary else 4.0
+		var clear := false
+		while not clear:
+			clear = true
+			for q in plates + feet:
+				if q.intersects(Rect2(r.position - Vector2(2, 4), r.size + Vector2(reach, 8))):
+					r.position.y = q.position.y - 4 - r.size.y
+					clear = false
+		plates.append(Rect2(r.position - Vector2(2, 4), r.size + Vector2(reach, 8)))
+		e[2] = r
+	return pins
+
+
+static func pin_foot(ground: Vector2) -> Rect2:
+	return Rect2(ground - Vector2(9, 6), Vector2(18, 12))
+
+
 ## Slides the city camera up or down just far enough that no pin, pill to foot, sits under the HUD or the clock, and
 ## zooms out a step instead when the HUD above and the HUD below each cover one, or a pin is off a narrow screen.
 func clear_hud() -> void:
@@ -12856,10 +12885,8 @@ func clear_hud() -> void:
 	var hud: Array = hud_keep + [Rect2(8, 8, 196, 82)]
 	var was := 0.0
 	for attempt in 10:
-		var boxes: Array = sim.branches.map(func(b): return branch_pill(b, font).grow_individual(0, 4, 13, 36))  # the roundel overhangs the pill's end; the stem runs to the foot
-		if pick == "listing" and sim.choice != null and sim.choice.source == "listing":
-			for k in sim.choice.options.size():
-				boxes.append(lot_pill(k, font).grow_individual(0, 0, 0, 36))
+		# a branch's roundel overhangs its pill's end; each stem runs down to its foot
+		var boxes: Array = pin_pills(font).map(func(e): return e[2].grow_individual(0, 4, 13.0 if e[1] is Dictionary else 0.0, 0).merge(pin_foot(e[0])))
 		var down := 0.0
 		var up := 0.0
 		for p in boxes:
@@ -12903,27 +12930,6 @@ func draw_city_marks(font: Font) -> void:
 		return true
 	var pins := []
 	var font_b: Font = bold if bold else font
-	for b in sim.branches:
-		pins.append([pin_ground(b.lot), b])
-	# nearest pins keep their height; one whose pill (and roundel) would cover a nearer one's, or any pin's foot, climbs
-	# above it on a longer stem
-	pins.sort_custom(func(a, z): return a[0].y > z[0].y)
-	var plates := []
-	var feet := pins.map(func(e): return Rect2(e[0] - Vector2(9, 6), Vector2(18, 12)))
-	for e in pins:
-		var ground: Vector2 = e[0]
-		var r := branch_pill(e[1], font)
-		var h := r.size.y
-		var clear := false
-		while not clear:
-			clear = true
-			for q in plates + feet:
-				if q.intersects(Rect2(r.position - Vector2(2, 4), r.size + Vector2(17, 8))):
-					r.position.y = q.position.y - 4 - h
-					clear = false
-		plates.append(Rect2(r.position - Vector2(2, 4), r.size + Vector2(17, 8)))
-		e.append(r)
-		taken.append(plates[-1].merge(Rect2(ground + Vector2(-40, -52), Vector2(80, 56))))
 	var bf: Font = bold if bold else font
 	var offered := {}
 	if pick == "listing" and sim.choice != null and sim.choice.source == "listing":
@@ -12932,12 +12938,17 @@ func draw_city_marks(font: Font) -> void:
 	# each lot on offer as a pin like a branch's, in green: its number, the area and what it costs to open on the pill
 	lot_tags = {}
 	var lot_text := {}
-	for li in offered:
-		var ground := pin_ground(li)
-		var r := lot_pill(offered[li], font)
-		lot_tags[li] = r
-		lot_text[li] = [ground, sim.districts[sim.lots[li].block].name, "¥" + Sim.money(sim.choice.options[offered[li]].cost)]
-		taken.append(Rect2(r.position, Vector2(r.size.x, ground.y + 4 - r.position.y)))
+	for e in pin_pills(font):
+		var ground: Vector2 = e[0]
+		var r: Rect2 = e[2]
+		if e[1] is Dictionary:
+			pins.append(e)
+			taken.append(Rect2(r.position - Vector2(2, 4), r.size + Vector2(17, 8)).merge(Rect2(ground + Vector2(-40, -52), Vector2(80, 56))))
+		else:
+			var li: int = e[1]
+			lot_tags[li] = r
+			lot_text[li] = [ground, sim.districts[sim.lots[li].block].name, "¥" + Sim.money(sim.choice.options[offered[li]].cost)]
+			taken.append(Rect2(r.position, Vector2(r.size.x, ground.y + 4 - r.position.y)))
 	var order := []
 	for rank in 3:
 		order += sim.districts.filter(func(d): return (0 if d.type == "hub" else (1 if d.lm[1] >= 0 else 2)) == rank)
@@ -13016,6 +13027,12 @@ func draw_city_marks(font: Font) -> void:
 		overlay.draw_line(e[0] + Vector2(1, 0), tip + Vector2(1, 0), shade, 3.0)
 		overlay.draw_line(e[0], tip, Color.WHITE, 2.0)
 		ground_disc(e[0], 5.0, Color("e98a1d") if is_same(e[1], branch) else Color("c46a14"), shade)
+	for li in lot_tags:
+		var ground: Vector2 = lot_text[li][0]
+		var tip := Vector2(ground.x, lot_tags[li].end.y + 5)
+		overlay.draw_line(ground + Vector2(1, 0), tip + Vector2(1, 0), shade, 3.0)
+		overlay.draw_line(ground, tip, Color.WHITE, 2.0)
+		ground_disc(ground, 5.0, Color("3fae49").lightened(0.15) if li == hover_lot else Color("2f9a3d"), shade)
 	pins.reverse()
 	for e in pins:
 		var ground: Vector2 = e[0]
@@ -13047,9 +13064,6 @@ func draw_city_marks(font: Font) -> void:
 		var h := r.size.y
 		var asc := font_b.get_ascent(11)
 		var tip := Vector2(ground.x, r.end.y + 5)
-		overlay.draw_line(ground + Vector2(1, 0), tip + Vector2(1, 0), shade, 3.0)
-		overlay.draw_line(ground, tip, Color.WHITE, 2.0)
-		ground_disc(ground, 5.0, c, shade)
 		overlay.draw_style_box(round_box(Color(0.42, 0.3, 0.15, 0.25), h / 2), Rect2(r.position + Vector2(0, 2), r.size))
 		overlay.draw_colored_polygon(PackedVector2Array([tip + Vector2(-5, -6), tip + Vector2(5, -6), tip]), c)
 		if li == hover_lot:
