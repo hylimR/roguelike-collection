@@ -27,7 +27,7 @@ const CARD_ICON := {  # [sheet, frame] for each card's picture (a "walk" row: th
 	"charm": ["perks", 0], "premium": ["drawn", "premium_tag"], "swift": ["drawn", "scan_gun"], "learner": ["decor", 8], "spirit": ["walk", 21],
 	"bulk": ["drawn", "bulk_cases"], "bow": ["drawn", "polite_bow"], "impulse": ["walk", 0], "maneki": ["perks", 9], "nightOwl": ["decor", 9],
 	"earlyBird": ["perks", 3], "upsell": ["drawn", "upsell_basket"], "pointCard": ["perks", 4], "comboMaster": ["drawn", "combo_meter"], "thickSkin": ["drawn", "shield"],
-	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["walk", 7], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
+	"hotStreak": ["perks", 5], "negotiator": ["drawn", "lease_deal"], "hr": ["drawn", "pay_packet"], "teamSpirit": ["drawn", "team_trio"], "spotless": ["drawn", "wet_sign"],
 	"investor": ["drawn", "piggy_bank"], "goldenHour": ["decor", 4], "omotenashi": ["walk", 5], "cat": ["drawn", "store_cat"],
 	"floor": ["drawn", "wall_through"], "neon": ["drawn", "neon_board"], "register2": ["drawn", "second_till"], "bigShelves": ["perks", 2], "vending": ["decor", 2],
 	"gacha": ["decor", 3], "atm": ["decor", 6], "bench": ["drawn", "bench_planters"], "camera": ["perks", 6], "delivery": ["drawn", "delivery_bike"],
@@ -2900,6 +2900,59 @@ func piggy_bank() -> ImageTexture:
 			var a := p - Vector2(35.0, 4.0)
 			if absf(a.x) < 1.0 and a.y > 5.0 and a.y < 12.0 or a.y > 0.0 and a.y <= 5.5 and absf(a.x) < a.y * 0.75:
 				c = Color("3fbf6e") if a.x < 0.0 else Color("2f9e5a")  # the interest climbing
+			if c.a > 0.0:
+				fill[Vector2i(x, y)] = c
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2i(x, y)
+			if fill.has(v):
+				img.set_pixel(x, y, fill[v])
+			elif [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)].any(func(d): return fill.has(v + d)):
+				img.set_pixel(x, y, line)
+	img.resize(n * 2, n * 2, Image.INTERPOLATE_NEAREST)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## HR Department's picture, in the sprites' chunky pixels: a kraft pay packet banded in the chain's orange and green,
+## yen notes standing up out of it, and orange-handled scissors snipping at the tallest.
+func pay_packet() -> ImageTexture:
+	var n := 40
+	var line := Color("3a2f28")
+	var pivot := Vector2(28.5, 9.5)
+	var fill := {}
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var c := Color(0, 0, 0, 0)
+			if x >= 4 and x <= 26 and y >= 14 and y <= 17:
+				c = Color("a8834f")  # the packet's open back
+			for b in [[5, 7], [11, 3], [17, 8]]:  # the notes, left to right
+				if x >= b[0] and x <= b[0] + 8 and y >= b[1] and y <= 17 and not (b[1] == 3 and x - 11 > 5 + y - 3):
+					var edge: bool = x == b[0] or x == b[0] + 8 or y == b[1] or b[1] == 3 and x - 11 == 5 + y - 3
+					c = line if edge else (Color("9fbf96") if (Vector2(x, y) - Vector2(b[0] + 4, b[1] + 4)).length() < 2.2 else Color("dbe8cf"))
+			if x >= 3 and x <= 27 and y >= 17 and y <= 36:
+				c = Color("d9b98a") if x < 23 else Color("c4a06c")
+				if y == 17:
+					c = Color("ead2a6")  # the front's lip
+				elif y >= 27 and y <= 28:
+					c = Color("f08a24") if x < 23 else Color("d4741a")
+				elif y >= 29 and y <= 30:
+					c = Color("2f9e5a") if x < 23 else Color("25804a")
+				elif y >= 20 and y <= 22 and x >= 7 and x <= 18:
+					c = Color("fbf3e2") if y != 21 or x < 8 or x > 17 else Color("b89a6c")  # the name label
+			for tip in [Vector2(17.5, 1.5), Vector2(17.5, 8.5)]:
+				var q := Geometry2D.get_closest_point_to_segment(p, pivot, tip)
+				var w := 1.6 * clampf((q - tip).length() / 5.0, 0.4, 1.0)
+				if (p - q).length() < w:
+					c = Color("dfe5ec") if p.y < q.y else Color("9aa6b4")
+			for h in [Vector2(35.0, 7.5), Vector2(32.0, 15.0)]:
+				var k := Geometry2D.get_closest_point_to_segment(p, pivot, h)
+				if (p - k).length() < 1.1 and (p - h).length() > 2.0 or absf((p - h).length() - 2.6) < 0.9:
+					c = Color("f08a24") if p.x + p.y < h.x + h.y else Color("d4741a")
+			if (p - pivot).length() < 1.1:
+				c = Color("e8b33a")  # the rivet
 			if c.a > 0.0:
 				fill[Vector2i(x, y)] = c
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
