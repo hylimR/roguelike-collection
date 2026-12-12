@@ -1122,18 +1122,24 @@ func fit_info() -> void:
 
 
 ## The bubble's lines at px, each [text, colour, bullet]: a toast keeps its own colour behind a bullet of it, its
-## wrapped lines hung under its text, and a trailing key hint like "  [P]" sits on a white keycap like the buttons' ones,
-## held to the word before it rather than wrapping alone (by a figure space: the label still breaks at a no-break space).
-func show_info(lines: Array, px: int) -> void:
+## wrapped lines hung under its text, and a trailing key hint like "  [P]" sits on a white keycap like the buttons' ones.
+## The label may break before any inline image, so a keycap that wrapped alone is laid out again with its last word
+## taken down with it by a line separator (which keeps the hanging indent, where a newline would start a new bullet).
+func show_info(lines: Array, px: int, held: Array = []) -> void:
 	info.clear()
 	info.add_theme_font_size_override("normal_font_size", px)
+	var caps := []
 	for i in lines.size():
 		var text: String = lines[i][0]
 		var key := ""
 		var at := text.rfind("  [")
 		if at >= 0 and text.ends_with("]"):
 			key = text.substr(at + 3, text.length() - at - 4)
-			text = text.substr(0, at) + "\u2007"
+			text = text.substr(0, at)
+			var sp := text.rfind(" ")
+			if held.has(i) and sp > 0:
+				text = text.substr(0, sp) + "\u2028" + text.substr(sp + 1)
+			text += "\u2007"
 		if i > 0:
 			info.newline()
 		if lines[i][2]:
@@ -1145,8 +1151,15 @@ func show_info(lines: Array, px: int) -> void:
 			var tex := key_cap(key)
 			var h := px + 6
 			info.add_image(tex, roundi(tex.get_size().x * h / tex.get_size().y), h, Color.WHITE, INLINE_ALIGNMENT_CENTER)
+			caps.append([i, info.get_total_character_count() - 1])
 		if lines[i][2]:
 			info.pop()
+	var alone := []
+	for c in caps:
+		if not held.has(c[0]) and info.get_character_line(c[1]) != info.get_character_line(c[1] - 2):
+			alone.append(c[0])
+	if not alone.is_empty():
+		show_info(lines, px, held + alone)
 
 
 ## A white keycap for `key` with a lip, as `keyed` puts on cream buttons, rendered once at 4x so it stays crisp inline.
